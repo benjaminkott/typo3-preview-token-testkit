@@ -48,19 +48,16 @@ services:
         target: $CORE
         read_only: true
 YAML
+# The output stays visible: the first start downloads the images, which takes minutes
 step "Starting DDEV with PHP $PHP"
-LOG=$(mktemp)
-if ! (cd "$KIT" && ddev restart) > "$LOG" 2>&1; then
-  tail -20 "$LOG"
-  exit 1
-fi
-rm "$LOG"
+(cd "$KIT" && ddev restart)
 
-# 3. The packages: the system extensions of core/, the others in the versions of its composer.lock
+# 3. The packages: the system extensions of core/, the others in the versions of its composer.lock.
+#    The output stays visible: the first time, composer downloads all packages.
 step "composer update"
 (cd "$KIT" && ddev exec php lib/composer.php)
 rm -rf "$KIT/build/var/cache"
-(cd "$KIT" && ddev composer update --no-interaction --no-progress -q)
+(cd "$KIT" && ddev composer update --no-interaction)
 
 # 4. The first time, install TYPO3. setup needs an administrator; the mini site brings its own users,
 #    so this one is removed again.
@@ -84,11 +81,12 @@ declare(strict_types=1);
 PHP
 fi
 
-# 5. The mini site and the browser for the Playwright tests
+# 5. The mini site and the browser for the Playwright tests. The output of npm and Playwright stays visible:
+#    the first time, they download the packages and Chromium.
 step "Building the mini site"
 deploy | grep -E 'Checksum|Warning'
 step "Installing Playwright"
-(cd "$KIT/browser" && npm install --no-audit --no-fund --silent && npx --yes playwright install chromium > /dev/null 2>&1)
+(cd "$KIT/browser" && npm install --no-audit --no-fund && npx --yes playwright install chromium)
 
 echo "Done. Backend: $BACKEND_URL/typo3/, user admin, editor or workspace-editor, password #Password1"
 echo "Next: make test"
