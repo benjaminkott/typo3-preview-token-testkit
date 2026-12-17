@@ -15,6 +15,8 @@ import { TOKEN_PARAMETER, poll } from '../support/preview.js';
 const HIDDEN = 9212;
 const RENAMED = 9232; // visible; renamed in the workspace to "Renamed (new title)"
 const CONTENT_HIDDEN_PAGE = 9242;
+// "View" in the edit form saves the page before it opens the preview, so it gets a page of its own
+const HIDDEN_FOR_THE_EDIT_FORM = 9221;
 const HIDDEN_ON_BACKEND_HOST = 9312;
 const VIEW = '.module-docheader [data-dispatch-action="TYPO3.WindowManager.localOpen"]';
 
@@ -180,9 +182,9 @@ test.describe('Page tree and edit form', () => {
   });
 
   test('"View" in the edit form of a hidden page', async () => {
-    await backend.page.goto(`${env.backend}/typo3/record/edit?edit[pages][${HIDDEN}]=edit`);
+    await backend.page.goto(`${env.backend}/typo3/record/edit?edit[pages][${HIDDEN_FOR_THE_EDIT_FORM}]=edit`);
     const view = moduleFrame().locator('.t3js-editform-view');
     await expect(view).toBeVisible();
-    expectShownWithToken(await openWindow(() => view.click()), 'Hidden');
+    expectShownWithToken(await openWindow(() => view.click()), 'Hidden for the edit form');
   });
 });

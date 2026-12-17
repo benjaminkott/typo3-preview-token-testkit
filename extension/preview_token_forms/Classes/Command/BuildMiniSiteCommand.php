@@ -137,6 +137,8 @@ final class BuildMiniSiteCommand extends Command
             18 => [10, ['title' => 'Frontend group only', 'fe_group' => (string)self::GROUP]],
             19 => [10, ['title' => 'Shortcut to Hidden', 'doktype' => 4, 'shortcut' => $root + 12, 'hidden' => 1]],
             20 => [10, ['title' => 'Hide at login', 'fe_group' => '-1']],
+            // "View" in the edit form saves the page first, so no other test may use it
+            21 => [10, ['title' => 'Hidden for the edit form', 'hidden' => 1]],
             30 => [0, ['title' => 'Workspace']],
             31 => [30, ['title' => 'Unchanged']],
             32 => [30, ['title' => 'Renamed']],
@@ -178,7 +180,7 @@ final class BuildMiniSiteCommand extends Command
             $this->data('fe_groups', self::GROUP, ['pid' => self::TOKEN + self::PAGE_STORAGE, 'title' => 'Mini site visitors']);
         }
         $this->data('fe_users', $root, ['pid' => $root + self::PAGE_STORAGE, 'username' => self::FRONTEND_USER, 'password' => self::PASSWORD, 'usergroup' => (string)self::GROUP, 'disable' => 0]);
-        foreach ([11, 12, 14, 15, 16, 17, 18, 20, 31, 32, 33, 34, 35, 36, 57, 61, 62, 63] as $offset) {
+        foreach ([11, 12, 14, 15, 16, 17, 18, 20, 21, 31, 32, 33, 34, 35, 36, 57, 61, 62, 63] as $offset) {
             $this->text($root + $offset, 'Text of ' . $pages[$offset][1]['title'], 'Live text');
         }
         foreach ([41, 42] as $offset) {

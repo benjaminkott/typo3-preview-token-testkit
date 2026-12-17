@@ -18,7 +18,8 @@ use TYPO3\CMS\Extbase\Mvc\Controller\ActionController;
  * Tries to write with the backend user of the preview. A token has to prevent each attempt. With the cookie
  * of the backend session the same attempts work, which proves that they would change something.
  *
- * Changes in the database are rolled back, changes of files are undone.
+ * Changes in the database are rolled back, changes of files are undone. A copy of a page outlives the rollback in
+ * MySQL and MariaDB, so the attempt removes it itself.
  */
 final class GuardsController extends ActionController
 {
@@ -60,8 +61,11 @@ final class GuardsController extends ActionController
             },
             'DataHandler: copy a page' => function () use ($target, $count): bool {
                 $before = $count('pages', '1=1');
+                $last = (int)$this->value('SELECT MAX(uid) FROM pages');
                 $this->dataHandler([], ['pages' => [$target => ['copy' => -$target]]]);
-                return $count('pages', '1=1') > $before;
+                $copied = $count('pages', '1=1') > $before;
+                $this->connectionPool->getConnectionForTable('pages')->executeStatement('DELETE FROM pages WHERE uid > ' . $last . ' AND pid = ' . (int)$this->value('SELECT pid FROM pages WHERE uid = ' . $target));
+                return $copied;
             },
             'User: store the settings' => function () use ($user): bool {
                 $user->uc['previewGuard'] = 'written';

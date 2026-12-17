@@ -114,8 +114,8 @@ data of both and compare them:
 deploy --checksum-data=var/checksum.json               # writes build/var/checksum.json
 ```
 
-With the chain of `core.lock`, the checksum is `ee8f87b62da06806`
-(268 records).
+With the chain of `core.lock`, the checksum is `81e2e7e4bd9255de`
+(272 records).
 
 ### What the command creates
 
@@ -137,7 +137,9 @@ The pages, below `/mini/`:
 
 - **Pages**: visible, hidden, hidden with subpages, scheduled, expired,
   not in the menu, for a frontend group, shortcut to a hidden page,
-  hidden at login.
+  hidden at login, and a hidden page only for the "View" button of the
+  edit form (page 21): that button saves the page before it opens the
+  preview, so no other test may compare it.
 - **Workspace**: unchanged, renamed, hidden, shown, deleted and moved in
   the workspace, and a page that is new in it.
 - **Content**: hidden, scheduled, expired and restricted elements, a
@@ -396,20 +398,19 @@ each failed test restarts the worker and waits for its time limits.
 With the state of `core.lock`, in the instance of `setup.sh`, built from
 a fresh clone of the core:
 
-- mini site: checksum `ee8f87b62da06806` (268 records), with the users
+- mini site: checksum `81e2e7e4bd9255de` (272 records), with the users
   `admin` and `editor`.
-- The numbers below were measured with the earlier probe scripts, with
-  the same checks, before the users were renamed to `admin` and
-  `editor` and before the checks became Playwright tests. The Playwright
-  tests have only run in parts so far, and passed: 66 of the 86 guards
-  tests (not run: "End of the session" and 18 of the address and origin
-  tests), and 12 interaction and compare tests in the two cases. The
-  backend buttons (9) and the 9 interaction tests added with the form
-  framework, felogin and indexed_search passed in both cases.
-- guards: 86 of 86 checks passed.
-- interaction: 18 of 18 passed, live as `admin` and in the workspace
-  as `editor`.
-- compare: 30 of 30 pages equal, in the same two cases.
+- Playwright, all 218 tests in one `./run-tests.sh tests`: 218 passed
+  (7.6 minutes).
+  - guards: 86 of 86 passed.
+  - backend buttons: 9 of 9, live as `admin` and in the workspace as
+    `editor`.
+  - interaction: 27 of 27, in the same two cases.
+  - compare: 30 of 30 pages equal, in the same two cases.
+- What stays in the database after the run: page 21, saved live by the
+  "View" button of the edit form, and its version in the workspace. The
+  copies of the page that the cookie control of the guards makes are
+  removed again.
 - Mutations: 86 of 86 in PHP and 12 of 12 in TypeScript caught. This
   full run was made with the same ten patches on the previous base of
   `main`, before they were rebased onto the base in `core.lock`.
