@@ -1,4 +1,4 @@
-// Names a test run by the state of the linked core, with core.lock: "chain 24fc314", "chain up to 98326 4f8ff3d",
+// Names a test run by the state of the linked core, with core.lock: "chain cac57fd", "chain up to 98325 a76bad0",
 // "base 271138e" or "core <commit>". RUN_LABEL sets another name. Run alone, it prints the label.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';

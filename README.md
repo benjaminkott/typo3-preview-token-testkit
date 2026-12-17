@@ -25,7 +25,7 @@ The kit tests the chain. It is not part of it and does not go to Gerrit.
 
 ```bash
 git clone https://github.com/TYPO3/typo3.git ../typo3-core
-git -C ../typo3-core fetch https://review.typo3.org/Packages/TYPO3.CMS refs/changes/21/98721/7
+git -C ../typo3-core fetch https://review.typo3.org/Packages/TYPO3.CMS refs/changes/19/98719/8
 git -C ../typo3-core checkout --detach FETCH_HEAD
 make setup CORE=../typo3-core
 make test
@@ -45,18 +45,32 @@ DDEV project `typo3-preview-token-testkit`, which mounts the checkout
 read-only at the same path as on the host, so the link `core/` also
 works in the container.
 
+Node.js, Playwright and Chromium also run in the web container of DDEV,
+in the Node.js version of `.ddev/config.yaml` (26). A Node.js installed
+on the host is not used, except by the mutation scripts (see below).
+For this, `make setup` also mounts this folder at its host path in the
+container, so paths stay the same there.
+
 `make setup CORE=<core checkout>`:
 
 1. links the checkout as `core/`,
 2. compares it with `core.lock` and prints the commands to get that
    state,
-3. writes `build/composer.json`, the PHP version of the core and the
-   read-only mount,
-4. starts DDEV and runs `composer update`,
+3. writes `build/composer.json`, the PHP version of the core, the
+   mounts, the X11 socket of the host for headed tests, and
+   `.ddev/web-build/Dockerfile.playwright`, which puts
+   Chromium of the Playwright version in `browser/package.json` with
+   its system packages into the image of the web container,
+4. starts DDEV and runs `composer update`; all output stays visible,
+   because the first start downloads the images, Chromium and the
+   packages for minutes,
 5. the first time, runs `bin/typo3 setup` and allows the two hosts
    `typo3-preview-token-testkit.ddev.site` and
    `site-b.typo3-preview-token-testkit.ddev.site`,
-6. builds the mini site and installs Playwright.
+6. builds the mini site and runs `npm install` in `browser/`.
+
+Run `make setup` again after the Playwright version in
+`browser/package.json` changed, so the image gets the matching Chromium.
 
 Then log in at `https://typo3-preview-token-testkit.ddev.site/typo3/` as
 `admin` (administrator), `editor` or `workspace-editor`, all with the
@@ -78,7 +92,7 @@ The targets of the `Makefile`:
 | `make versions CORES="<checkout> …"` | all tests against each checkout, then one comparison |
 | `make compare RUNS="…"` | puts runs side by side, default the last two |
 | `make report RUNS="…"` | one HTML report of several runs |
-| `make show PORT=…` | serves `results/` on `127.0.0.1`, default port 9400 |
+| `make show` | prints the address of `results/` in the browser |
 | `make mutation N=…` | checks that the tests cover each guard |
 | `make clean KEEP="…"` | removes the runs, comparisons and reports in `results/` except the folders in `KEEP` |
 
@@ -99,7 +113,7 @@ folder, then `rm -rf build`.
 ## Which core
 
 `core.lock` names the state of TYPO3 core that the kit was tested with:
-the base commit on `main` and the ten changes of the chain with patch
+the base commit on `main` and the four changes of the chain with patch
 set and commit. `make setup` compares the checkout with it and warns if
 it differs.
 
@@ -109,9 +123,13 @@ patch set, update `core.lock` and the mutations that report
 
 ## What you need
 
-- Git, DDEV and Node.js 22 or newer.
-- rsync and Docker or Podman for the mutation scripts, which run
-  `Build/Scripts/runTests.sh` of the core in copies of the checkout.
+- Git and DDEV. Node.js, Playwright and Chromium come with the web
+  container of DDEV.
+- For headed tests, an X server on the host (`DISPLAY` set, socket in
+  `/tmp/.X11-unix`); under WSL, WSLg of Windows 11 provides it.
+- rsync, Docker or Podman, and Node.js 22 or newer on the host for the
+  mutation scripts: they run `Build/Scripts/runTests.sh` of the core in
+  copies of the checkout, which starts containers of its own.
 
 ## Build the website
 
@@ -265,7 +283,7 @@ through the workspace selector of the backend (AJAX route
 `workspace_switch`), so the projects run in any order and alone. The
 choice is stored with the user: after a run, workspace-editor is in
 workspace 9200. The project names start with the label of the run, for example
-`chain 24fc314 · guards`.
+`chain cac57fd · guards`.
 
 `make playwright` runs all projects in one `playwright test`:
 
@@ -281,15 +299,42 @@ terminal as well as to `tests.log`. `SLOWMO=<ms>` waits before each
 browser action, so one can follow it. Under WSL the browser windows need
 WSLg (Windows 11).
 
-Or directly, for example from an editor with the Playwright extension:
+### Run tests by hand
+
+`make playwright` writes each run to `results/`. To try a single test,
+to watch one or to debug one, run Playwright yourself with
+`ddev playwright` (`.ddev/commands/host/playwright`). It runs
+`npx playwright` in `browser/` of the web container, with
+`BACKEND_URL` and `TOKEN_SITE_URL` already set, and takes all arguments
+of `npx playwright`:
 
 ```bash
-. lib/common.sh         # sets BACKEND_URL and TOKEN_SITE_URL
-cd browser
-npx playwright test
-npx playwright test tests/guards.spec.js --grep "Answer"
-npx playwright show-report
+ddev playwright test                                         # all tests, three workers
+ddev playwright test tests/guards.spec.js                    # one file
+ddev playwright test --grep "The token itself"               # tests whose title matches
+ddev playwright test --project "*editor-workspace"           # one project
+ddev playwright test --grep "#redirect" --headed --workers 1 # watch it in a browser window
+SLOWMO=500 ddev playwright test --headed --workers 1         # slower, to follow each step
+ddev playwright test --debug --grep "Answer"                 # step through with the Playwright inspector
+ddev playwright test --last-failed                           # only the tests that failed last time
+# the report: https://results.typo3-preview-token-testkit.ddev.site/manual/
 ```
+
+Notes:
+
+- The project names start with the label of the run, so
+  `--project` needs the `*` in front, for example `*guards`.
+- `--headed` and `--debug` open their windows through the X11 socket of
+  the host (see "What you need"). Without it, Chromium cannot start
+  headed; the headless tests run anyway.
+- `ddev playwright` passes the variables of the table below from the
+  host shell into the container, for example `SLOWMO` and `WORKERS`;
+  others stay on the host.
+- A run by hand writes its HTML report to `results/manual/`, each run
+  over the last one, and its traces to `browser/test-results/`. It has
+  no `tests.json`, so `make compare` does not see it.
+- The Playwright extension of VS Code starts `npx playwright` on the
+  host and so needs Node.js there; with this kit, use `ddev playwright`.
 
 | Variable | Meaning |
 |---|---|
@@ -298,6 +343,7 @@ npx playwright show-report
 | `MINI_PASSWORD` | Default `#Password1` |
 | `RUN_LABEL` | Name of the run instead of the one from `core.lock` |
 | `REPORT_DIR` | Folder for the reports; `make` sets `results/<time>` |
+| `npm_config_loglevel` | Set to `error`, so `npx` prints no notices |
 | `WORKERS` | Number of tests at the same time, default 3 |
 | `SLOWMO` | Pause in ms before each browser action, default 0 |
 
@@ -321,7 +367,7 @@ report in `blob/`, `tests.json` (one entry per test, for `compare`),
 the traces of failed tests in `artifacts/`, and `run.json` with the
 label of the run, the core commit, the checksum of the mini site (if it
 was built in this run) and the arguments. The label comes from
-`core.lock`: `chain 24fc314`, `chain up to 98326 …`, `base 271138e` or
+`core.lock`: `chain cac57fd`, `chain up to 98325 …`, `base 271138e` or
 `core <commit>`; `RUN_LABEL` sets another one.
 
 ```bash
@@ -329,8 +375,16 @@ make compare                                            # the last two runs
 make compare RUNS="2026-12-17-111730 2026-12-17-111849 last"
 make report                                             # the last run as one report
 make report RUNS="2026-12-17-111730 2026-12-17-111849"
-make show                                               # http://127.0.0.1:9400/
+make show                                               # prints the address below
 ```
+
+DDEV serves `results/` on a third host, as long as the project runs:
+**https://results.typo3-preview-token-testkit.ddev.site/** — the runs
+newest first, each with its `report/`, the comparisons, the merged
+reports and `manual/` with the report of the last run by hand. The
+Apache of the web container serves the folder read-only
+(`.ddev/apache/results.conf`, `additional_hostnames` in
+`.ddev/config.yaml`); nothing has to be started.
 
 `results/` cleans itself after each command: it keeps the newest
 comparison and the runs it shows, the newest report, the newest three
@@ -340,9 +394,10 @@ blob report and in the HTML report. `CLEAN=no` keeps everything;
 `make clean KEEP="…"` removes all but the named folders at once.
 
 - `compare` prints a summary and writes `results/compare-<time>/`: key
-  figures, a card per run with its result, then the tests by case and
-  describe block, one column per run. Filters show the differences, the
-  tests that fail somewhere or all, by case and by text. A click on a
+  figures, a card per run with its result, the backend ways (below),
+  then the tests by case or by backend way and describe block, one
+  column per run. Filters show the differences, the tests that fail
+  somewhere or all, by case, by way and by text. A click on a
   test shows the error messages of the runs side by side, a click on a
   result opens the test in the HTML report of its run. The page follows
   the light or dark mode of the system. `lib/compare-page.html` is its
@@ -350,8 +405,29 @@ blob report and in the HTML report. `CLEAN=no` keeps everything;
 - `report` merges the blob reports of the runs into one Playwright HTML
   report in `results/report-<time>/`; each test appears once per run,
   marked with the label, and can be filtered by it.
-- `show` serves `results/` on `127.0.0.1`. The traces in the reports
-  need http; the comparison page also opens as a file.
+- `show` prints the address of `results/`. The traces in the reports
+  need http(s); the comparison page also opens as a file.
+
+### Backend ways
+
+Each test names the way through the backend by which it reaches a
+preview, in `browser/support/ways.js`: the second argument of `about()`
+for a describe block, of `checks()` for a test that takes another way.
+The comparison page starts with one line per way, with the passed tests
+of each run; a click shows only the tests of that way, and "By backend
+way" groups the list by way. `make compare` also prints the counts per
+way. The HTML report shows the way as an annotation of each test.
+
+| Way | Entry | Tests |
+|---|---|---|
+| Preview module | Web › Preview, `/typo3/module/page-preview` | the frame asks the backend window for a token with postMessage; links, forms, felogin, indexed_search, read-only attempts and the token-versus-cookie comparison happen inside it |
+| "View" button of the preview module | `/typo3/preview?url=…&page=…&hmac=…` | the backend page that shows the page in a frame with a token, and changed links |
+| Page module: "View webpage" | doc header of Web › Page | new window: live `/typo3/preview`, in a workspace `/typo3/workspace/preview-control` |
+| List module: "View webpage" and "View" | doc header and record actions of Web › List | new window like the page module |
+| Context menu "Show" | page tree, records in the list module | new window like the page module |
+| Edit form: "View" | FormEngine | saves, then a new window like the page module |
+| Token route, called directly | AJAX route `preview_token` | no click: tokens for changed fields, which a visitor then requests; what an attacker with a backend session can do |
+| Visitor without a backend | the site | requests without a valid token, and the page cache after the previews |
 
 For the counter-test, run the tests once with the chain and once
 without it, then `make compare`, or all at once with `make versions`
@@ -396,7 +472,8 @@ make mutation N=1 MUTATION_FILTER="token lives longer,sandbox"   # several texts
 checkout, and removes the copies at the end unless `KEEP_COPIES` is set.
 Each copy needs a few GB. `RUNTESTS_ARGS` passes options to
 `runTests.sh`, for example `RUNTESTS_ARGS="-b docker"`. `mutate.mjs`
-also runs alone, on copies made by hand:
+runs with the Node.js of the host, not in DDEV: it starts `runTests.sh`,
+which needs Docker. It also runs alone, on copies made by hand:
 
 ```bash
 node mutation/mutate.mjs php /tmp/copy1 /tmp/copy2
@@ -459,30 +536,38 @@ each failed test restarts the worker and waits for its time limits.
 
 ## Results with the chain of 17 December 2026
 
-With the state of `core.lock`, in the instance of `make setup`, built from
-a fresh clone of the core:
+The chain of `core.lock`: 97235 PS 27, 98766 PS 6, 98325 PS 9 and
+98719 PS 8 on `BASE`. 98325 now holds the former changes 98326, 98327,
+98329 and 98721, and 97235 the former 98720 and 98767. With this state,
+in the instance of `make setup`:
 
 - mini site: checksum `81e2e7e4bd9255de` (272 records), with the users
   `admin`, `editor` and `workspace-editor`.
 - Playwright, all 279 tests in one `make playwright` with three
-  workers: 279 passed (3.8 minutes).
+  workers, Node.js 26 in DDEV: 279 passed (4.0 minutes).
   - guards: 147 of 147 passed.
   - backend buttons: 9 of 9, live as `admin` and in the workspace as
     `workspace-editor`.
   - interaction: 27 of 27, in the same two cases.
   - compare: 30 of 30 pages equal, in the same two cases.
-- The same tests with only the first change of the chain (97235,
-  `ab34bd7`): 152 passed, 127 failed. The read-only guards pass (34 of
-  34 with a token), and the preview module shows the first page with a
-  token (compare live: 29 of 30). The AJAX route for tokens, the
-  "View" link through `/typo3/preview`, new tokens for links, forms and
-  redirects and the workspace preview with a token come with the later
-  changes, so those tests fail.
-- Without the chain (`BASE`): 86 passed, 161 failed, 32 skipped.
+  - By backend way: preview module 187, "View" button of the preview
+    module 7, page module 8, list module 4, context menu 4, edit form 2,
+    token route 55, visitor 12, each all passed.
+- The same tests with only the first change of the chain (97235 PS 27,
+  `a49d8e1`): 206 passed, 73 failed. All backend buttons, the "View"
+  button of the preview module and the read-only guards pass (34 of 34
+  with a token), as 97235 now brings the preview page and the "View"
+  links. What fails needs the later changes: new tokens for the next
+  page in the frame (interaction 5 of 27 in each case) and 25 of the 55
+  guards on the token route (guards 120 of 147); compare 29 of 30 in
+  each case.
+- Without the chain (`BASE`): 86 passed, 161 failed, 32 skipped,
+  measured earlier on the same `BASE` with the same tests.
 - What stays in the database after the run: page 21, saved live by the
   "View" button of the edit form, and its version in the workspace. The
   copies of the page that the cookie control of the guards makes are
   removed again.
-- Mutations: 86 of 86 in PHP and 12 of 12 in TypeScript caught. This
-  full run was made with the same ten patches on the previous base of
-  `main`, before they were rebased onto the base in `core.lock`.
+- Mutations: all 86 in PHP and 12 in TypeScript still apply to the code
+  of the new chain. The last full run, 86 of 86 and 12 of 12 caught, was
+  made with the previous ten changes; `make mutation` for the new chain
+  is still to do.
