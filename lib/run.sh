@@ -135,10 +135,16 @@ run_clean() {
 # off.
 auto_clean() {
   [ "${CLEAN:-yes}" = no ] && return
-  local names partial=0 seen=" " dir core
+  local names partial=0 seen=" " dir core mutation=no
   names=$(cd "$KIT/results" && ls -d setup-*.log manual 2>/dev/null; ls -d report-* 2>/dev/null | tail -1)
   for dir in $(ls -d "$KIT"/results/20[0-9][0-9]-* 2>/dev/null | sort -r); do
     if grep -q '"finished": false' "$dir/progress.json" 2>/dev/null; then
+      names+=" $(basename "$dir")"
+      continue
+    fi
+    # The newest mutation run has no tests.json, only its logs
+    if [ -f "$dir/mutation-php.log" ] && [ $mutation = no ]; then
+      mutation=yes
       names+=" $(basename "$dir")"
       continue
     fi

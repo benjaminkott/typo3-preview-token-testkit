@@ -437,7 +437,8 @@ make show                                               # the address of the pag
 scenario (the newest finished run of all tests of each core commit),
 the runs that have not finished, the newest three runs with `GREP`,
 `PROJECT` or `ARGS` (`KEEP_RUNS=<n>` for more), the newest merged
-report, `manual/` and the setup logs. A failed run can take more
+report, the newest `make mutation` run, `manual/` and the setup logs.
+A failed run can take more
 than 1 GB, because its traces are in `artifacts/`, in the blob report
 and in the HTML report. `CLEAN=no` keeps everything;
 `make clean KEEP="…"` removes all but the named folders at once.
@@ -629,7 +630,7 @@ same `PreviewTokenIssuer::issueIfRequired()`. With this state, one
   "View" button of the edit form, and its version in the workspace. The
   copies of the page that the cookie control of the guards makes are
   removed again.
-- Mutations: all 86 in PHP and 12 in TypeScript still apply to the code
-  of the chain of `core.lock`. The last full run, 86 of 86 and 12 of 12 caught, was
-  made with the previous ten changes; `make mutation` for the new chain
-  is still to do.
+- Mutations: `make mutation` with two copies of the chain of
+  `core.lock`, `RUNTESTS_ARGS="-b docker"`: 86 of 86 in PHP and 12 of
+  12 in TypeScript caught. Each removed guard made at least one test
+  fail.
