@@ -32,12 +32,22 @@ if [ "$(git -C "$CORE" rev-parse HEAD)" != "$TIP" ]; then
 fi
 
 # 2. DDEV with the PHP version of the core, and the checkout read-only at the same path as on the host,
-#    so the link core/ works in the container too
+#    so the link core/ works in the container too. This folder is there at its host path as well, for Node.js
+#    (lib/common.sh). The X11 socket of the host lets a headed Playwright run show its browser.
 PHP=$(sed -n 's/^PHP_VERSION="\([0-9.]*\)".*/\1/p' "$CORE/Build/Scripts/runTests.sh" | head -1)
 cat > "$KIT/.ddev/config.core.yaml" <<YAML
 # Written by make setup
 php_version: "$PHP"
 YAML
+X11=""
+if [ -n "$DISPLAY" ] && [ -d /tmp/.X11-unix ]; then
+  X11="
+      - type: bind
+        source: $(readlink -f /tmp/.X11-unix)
+        target: /tmp/.X11-unix
+    environment:
+      - DISPLAY=$DISPLAY"
+fi
 cat > "$KIT/.ddev/docker-compose.core.yaml" <<YAML
 # Written by make setup
 services:
@@ -47,9 +57,19 @@ services:
         source: $CORE
         target: $CORE
         read_only: true
+      - type: bind
+        source: $KIT
+        target: $KIT$X11
 YAML
-# The output stays visible: the first start downloads the images, which takes minutes
-step "Starting DDEV with PHP $PHP"
+# Chromium of the Playwright version in browser/package.json, with the system packages it needs, in the image
+PLAYWRIGHT=$(sed -n 's/.*"@playwright\/test": *"\([0-9.]*\)".*/\1/p' "$KIT/browser/package.json")
+cat > "$KIT/.ddev/web-build/Dockerfile.playwright" <<DOCKERFILE
+# Written by make setup
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
+RUN npx --yes playwright@$PLAYWRIGHT install --with-deps chromium && chmod -R a+rX /opt/ms-playwright
+DOCKERFILE
+# The output stays visible: the first start downloads the images and Chromium, which takes minutes
+step "Starting DDEV with PHP $PHP and Playwright $PLAYWRIGHT"
 (cd "$KIT" && ddev restart)
 
 # 3. The packages: the system extensions of core/, the others in the versions of its composer.lock.
@@ -81,12 +101,13 @@ declare(strict_types=1);
 PHP
 fi
 
-# 5. The mini site and the browser for the Playwright tests. The output of npm and Playwright stays visible:
-#    the first time, they download the packages and Chromium.
+# 5. The mini site and the packages for the Playwright tests, in the container. The output of npm stays visible:
+#    the first time, it downloads the packages.
 step "Building the mini site"
 deploy | grep -E 'Checksum|Warning'
-step "Installing Playwright"
-(cd "$KIT/browser" && npm install --no-audit --no-fund && npx --yes playwright install chromium)
+step "npm install"
+(cd "$KIT/browser" && npm install --no-audit --no-fund)
 
 echo "Done. Backend: $BACKEND_URL/typo3/, user admin, editor or workspace-editor, password #Password1"
+echo "Results: $RESULTS_URL/"
 echo "Next: make test"

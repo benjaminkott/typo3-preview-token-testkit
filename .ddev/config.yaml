@@ -6,9 +6,13 @@ docroot: build/public
 composer_root: build
 php_version: "8.5"
 webserver_type: apache-fpm
+# Node.js for the Playwright tests and the scripts in lib/: they run in the web container
+nodejs_version: "26"
 database:
     type: mariadb
     version: "10.11"
 additional_hostnames:
     - site-b.typo3-preview-token-testkit
+    # results/ for the browser, see .ddev/apache/results.conf
+    - results.typo3-preview-token-testkit
 disable_settings_management: true

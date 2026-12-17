@@ -9,12 +9,30 @@ export BACKEND_HOST=$PROJECT.ddev.site
 export TOKEN_HOST=site-b.$PROJECT.ddev.site
 export BACKEND_URL=https://$BACKEND_HOST
 export TOKEN_SITE_URL=https://$TOKEN_HOST
+# results/ in the browser (.ddev/apache/results.conf)
+export RESULTS_URL=https://results.$PROJECT.ddev.site
 # npx prints notices of npm on each call otherwise
 export npm_config_loglevel=error
 
 step() {
   echo "→ $*"
 }
+
+# Node.js, npm and npx run in the web container of DDEV, in its Node.js version (.ddev/config.yaml), not in
+# one installed on the host. make setup mounts this folder there at the same path as on the host, so paths and
+# the current folder stay the same. Only the variables below go into the container.
+NODE_VARIABLES=(BACKEND_URL TOKEN_SITE_URL MINI_PASSWORD RUN_LABEL REPORT_DIR WORKERS SLOWMO npm_config_loglevel
+  PLAYWRIGHT_HTML_OUTPUT_DIR PLAYWRIGHT_HTML_OPEN)
+in_ddev() {
+  local variables=() name
+  for name in "${NODE_VARIABLES[@]}"; do
+    [ -n "${!name+set}" ] && variables+=("$name=${!name}")
+  done
+  ddev exec --raw -d "$PWD" -- env "${variables[@]}" "$@"
+}
+node() { in_ddev node "$@"; }
+npm() { in_ddev npm "$@"; }
+npx() { in_ddev npx "$@"; }
 
 # Runs bin/typo3 of the test instance
 typo3() {

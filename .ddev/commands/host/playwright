@@ -1,0 +1,11 @@
+#!/bin/bash
+## Description: Run Playwright of the test kit in browser/, with the Node.js of the web container
+## Usage: playwright [arguments of npx playwright]
+## Example: ddev playwright test --grep "The token itself"
+## Example: SLOWMO=500 ddev playwright test --project "*guards" --headed --workers 1
+## Example: ddev playwright show-report --host 0.0.0.0 --port 9400
+
+# A host command, so the arguments keep their quotes. npx of lib/common.sh runs in the web container with the
+# addresses of the test instance and the variables of the host shell that the tests read, e.g. SLOWMO and WORKERS.
+. "$DDEV_APPROOT/lib/common.sh"
+cd "$KIT/browser" && npx playwright "$@"

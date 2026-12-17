@@ -42,8 +42,8 @@ for i in $(seq 2 "$COPIES"); do
   COPY_LIST+=("$DIR/$i")
 done
 
-node "$KIT/mutation/mutate.mjs" php "${COPY_LIST[@]}" "${FILTER[@]}" | tee "$LOGS/mutation-php.log"
-node "$KIT/mutation/mutate.mjs" js "${COPY_LIST[@]}" "${FILTER[@]}" | tee "$LOGS/mutation-js.log"
+command node "$KIT/mutation/mutate.mjs" php "${COPY_LIST[@]}" "${FILTER[@]}" | tee "$LOGS/mutation-php.log"
+command node "$KIT/mutation/mutate.mjs" js "${COPY_LIST[@]}" "${FILTER[@]}" | tee "$LOGS/mutation-js.log"
 
 if [ -z "$KEEP_COPIES" ]; then
   rm -rf "${COPY_LIST[@]}"

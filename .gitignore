@@ -7,3 +7,4 @@ test-results/
 /.ddev/docker-compose.core.yaml
 /.vscode/
 playwright-report/
+/.ddev/web-build/Dockerfile.playwright

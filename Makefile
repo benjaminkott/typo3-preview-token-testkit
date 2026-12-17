@@ -11,7 +11,6 @@
 #   SLOWMO    pause in ms before each browser action, e.g. SLOWMO=500 to follow a HEADED run
 #   RUNS      runs for make compare and make report: folders in results/ or "last"
 #   N         copies for make mutation, default 2
-#   PORT      port for make show, default 9400
 #   KEEP      folders in results/ that make clean keeps, e.g. the runs of a comparison and the comparison
 #   KEEP_RUNS runs that each command keeps besides the newest comparison and its runs, default 3
 #   CLEAN     "no" keeps all old runs
@@ -25,13 +24,12 @@ N ?= 2
 ifneq ($(HEADED),)
 export WORKERS ?= 1
 endif
-PORT ?= 9400
 PLAYWRIGHT_ARGS = $(if $(HEADED),--headed) $(if $(GREP),--grep "$(GREP)") $(if $(PROJECT),--project "*$(PROJECT)") $(ARGS)
 
 help: ## List the targets
 	@sed -n 's/^\([a-z-]*\):.*## \(.*\)/  make \1\t\2/p' $(MAKEFILE_LIST) | expand -t 22
 	@echo
-	@sed -n '3,17p' $(MAKEFILE_LIST) | sed 's/^# \{0,1\}/  /'
+	@sed -n '3,16p' $(MAKEFILE_LIST) | sed 's/^# \{0,1\}/  /'
 
 setup: ## Link the core checkout CORE and build the test instance
 	@lib/setup.sh "$(CORE)"
@@ -54,8 +52,8 @@ compare: ## Compare RUNS test by test, default the last two runs
 report: ## One Playwright HTML report of RUNS, default the last run
 	@lib/run.sh report $(RUNS)
 
-show: ## Serve results/ on http://127.0.0.1:PORT/
-	@lib/run.sh show $(PORT)
+show: ## Print the address of results/ in the browser, https://results.<project>.ddev.site/
+	@lib/run.sh show
 
 clean: ## Remove the runs, comparisons and reports in results/, except the folders in KEEP
 	@lib/run.sh clean $(KEEP)

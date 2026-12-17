@@ -1,11 +1,11 @@
 #!/bin/bash
 # The commands behind the targets of the Makefile; see "make help".
 #
-#   lib/run.sh all | deploy | tests [args] | mutation [n] | compare [run ...] | report [run ...] | show [port]
+#   lib/run.sh all | deploy | tests [args] | mutation [n] | compare [run ...] | report [run ...] | show
 #   lib/run.sh clean [name ...]
 #
 # Each run goes to results/<time>/ with logs, HTML reports and run.json. A run is named by its folder or
-# "last". RUN_LABEL names the run in the reports, default from core.lock, e.g. "chain 24fc314".
+# "last". RUN_LABEL names the run in the reports, default from core.lock, e.g. "chain cac57fd".
 # The exit code is 1 if a test failed.
 set -e
 . "$(dirname "$0")/common.sh"
@@ -94,8 +94,9 @@ run_compare() {
   for run in "$@"; do
     runs+=("$(run_dir "$run")")
   done
-  node "$KIT/lib/compare-runs.mjs" "$KIT/results/compare-$(date +%Y-%m-%d-%H%M%S)" "${runs[@]}"
-  echo "Show it: make show"
+  local out=compare-$(date +%Y-%m-%d-%H%M%S)
+  node "$KIT/lib/compare-runs.mjs" "$KIT/results/$out" "${runs[@]}"
+  echo "Show it: $RESULTS_URL/$out/"
 }
 
 # report [run ...]: merges the blob reports of the runs into one Playwright HTML report
@@ -113,7 +114,7 @@ run_report() {
     npx playwright merge-reports --reporter html "$blobs" > /dev/null)
   rm -rf "$blobs"
   echo "Report: $out"
-  echo "Show it: make show"
+  echo "Show it: $RESULTS_URL/$(basename "$out")/"
 }
 
 # clean [name ...]: removes everything in results/ except the named runs, comparisons and reports
@@ -132,7 +133,7 @@ run_clean() {
 auto_clean() {
   [ "${CLEAN:-yes}" = no ] && return
   local names compare
-  names=$(cd "$KIT/results" && ls -d setup-*.log 2>/dev/null; ls -d report-* 2>/dev/null | tail -1;
+  names=$(cd "$KIT/results" && ls -d setup-*.log manual 2>/dev/null; ls -d report-* 2>/dev/null | tail -1;
     ls -d 20[0-9][0-9]-* 2>/dev/null | tail -n "${KEEP_RUNS:-3}")
   compare=$(cd "$KIT/results" && ls -d compare-* 2>/dev/null | tail -1)
   if [ -n "$compare" ]; then
@@ -150,7 +151,7 @@ case "${1:-all}" in
   report) shift; run_report "$@"; auto_clean; exit 0 ;;
   last-run) run_dir last; exit 0 ;;
   clean) shift; run_clean "$@"; exit 0 ;;
-  show) mkdir -p "$KIT/results"; exec node "$KIT/lib/serve.mjs" "$KIT/results" "${2:-9400}" ;;
+  show) mkdir -p "$KIT/results"; echo "$RESULTS_URL/"; exit 0 ;;
   *) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
 auto_clean

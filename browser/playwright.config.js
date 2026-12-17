@@ -1,9 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
 import { runLabel } from './support/run-label.js';
 
-// Folder for the test list and the blob report of make test; without it, only the HTML report in playwright-report/
+// Folder for the test list and the blob report of make test; without it (a run by hand), only the HTML report in
+// results/manual/, which https://results.<project>.ddev.site/manual/ shows
 const reportDir = process.env.REPORT_DIR;
-// Names the run in the reports, e.g. "chain 24fc314 · guards"
+// Names the run in the reports, e.g. "chain cac57fd · guards"
 const label = runLabel();
 const browserTests = /(backend-buttons|interaction|compare)\.spec\.js/;
 
@@ -17,7 +18,7 @@ export default defineConfig({
   timeout: 60_000,
   reporter: [
     ['list'],
-    ['html', { open: 'never', outputFolder: reportDir ? `${reportDir}/report` : 'playwright-report' }],
+    ['html', { open: 'never', outputFolder: reportDir ? `${reportDir}/report` : '../results/manual' }],
     // For make compare and make report
     ...(reportDir ? [
       ['./support/test-list-reporter.js', { outputFile: `${reportDir}/tests.json` }],
