@@ -30,6 +30,8 @@ export default defineConfig({
     viewport: { width: 1500, height: 1300 },
     ignoreHTTPSErrors: true,
     trace: 'retain-on-failure',
+    // SLOWMO=500 waits 500 ms before each action, to follow a run with --headed
+    launchOptions: { slowMo: Number(process.env.SLOWMO || 0) },
   },
   // The three cases. Each project logs its users in and puts them into its workspace itself,
   // so they run in any order and alone, e.g. --project "*editor-workspace".

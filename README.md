@@ -84,7 +84,8 @@ The targets of the `Makefile`:
 
 `make test` and `make playwright` take `GREP=<text>` (only tests whose
 title matches), `PROJECT=guards|admin-live|editor-workspace`,
-`ARGS=<more options of playwright test>` and `WORKERS=<n>`. A run
+`ARGS=<more options of playwright test>`, `WORKERS=<n>`, `HEADED=1`
+and `SLOWMO=<ms>`. A run
 prints one line, writes logs and HTML reports to `results/<time>/` and
 fails if a test failed. Before the tests, the mini site build waits
 until the instance answers as expected: the login form, a visible page,
@@ -271,8 +272,14 @@ workspace 9200. The project names start with the label of the run, for example
 ```bash
 make playwright GREP="The token itself"
 make playwright PROJECT=editor-workspace
-make playwright GREP="#redirect" ARGS=--headed WORKERS=1
+make playwright GREP="#redirect" HEADED=1 SLOWMO=500
 ```
+
+`HEADED=1` shows the browser while the tests run, one test at a time
+(unless `WORKERS` says otherwise), and prints the test list to the
+terminal as well as to `tests.log`. `SLOWMO=<ms>` waits before each
+browser action, so one can follow it. Under WSL the browser windows need
+WSLg (Windows 11).
 
 Or directly, for example from an editor with the Playwright extension:
 
@@ -292,6 +299,7 @@ npx playwright show-report
 | `RUN_LABEL` | Name of the run instead of the one from `core.lock` |
 | `REPORT_DIR` | Folder for the reports; `make` sets `results/<time>` |
 | `WORKERS` | Number of tests at the same time, default 3 |
+| `SLOWMO` | Pause in ms before each browser action, default 0 |
 
 Three workers run the files and projects at the same time (`WORKERS`
 changes the number, `WORKERS=1` runs one test at a time). The tests of a

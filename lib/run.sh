@@ -58,17 +58,26 @@ run_deploy() {
 # All Playwright tests in one run: the projects guards, admin-live and editor-workspace of
 # browser/playwright.config.js, in three workers. Each project logs its users in and puts them
 # into its workspace itself. Log, HTML report, results.json and blob report go to results/<time>/.
+# With HEADED set, the test list also goes to the terminal, so one sees which test the browser shows.
 run_tests() {
   LABEL=$(node "$KIT/browser/support/run-label.js")
   write_run_json "$@"
   echo "Run: $LABEL"
-  if (cd "$KIT/browser" && REPORT_DIR=$RESULTS RUN_LABEL=$LABEL \
-      npx playwright test --pass-with-no-tests "$@") > "$RESULTS/tests.log" 2>&1; then
+  if (set -o pipefail; (cd "$KIT/browser" && REPORT_DIR=$RESULTS RUN_LABEL=$LABEL \
+      npx playwright test --pass-with-no-tests "$@") 2>&1 | log_tests "$RESULTS/tests.log"); then
     echo "PASS  $(summary "$RESULTS/tests.log")"
   else
     failed=1
     echo "FAIL  $(summary "$RESULTS/tests.log")"
     grep -E '^\s+✘' "$RESULTS/tests.log" | head -15
+  fi
+}
+
+log_tests() {
+  if [ -n "$HEADED" ]; then
+    tee "$1"
+  else
+    cat > "$1"
   fi
 }
 
