@@ -588,8 +588,9 @@ each failed test restarts the worker and waits for its time limits.
 
 ## Results with the chain of 17 December 2026
 
-The chain of `core.lock`: 97235 PS 28, 98766 PS 7, 98325 PS 10 and
-98719 PS 9 on `BASE`. 98325 holds the former changes 98326, 98327,
+The chain of `core.lock`: 97235 PS 29, 98766 PS 8, 98325 PS 11 and
+98719 PS 10 on `BASE`, with the fixes after the security review of 17
+December 2026. 98325 holds the former changes 98326, 98327,
 98329 and 98721, and 97235 the former 98720 and 98767. In PS 28 the
 Preview module and the workspace preview ask for a token through the
 same `PreviewTokenIssuer::issueIfRequired()`. With this state, one
@@ -597,9 +598,10 @@ same `PreviewTokenIssuer::issueIfRequired()`. With this state, one
 
 - mini site: checksum `81e2e7e4bd9255de` (272 records), with the users
   `admin`, `editor` and `workspace-editor`.
-- The chain: all 339 tests passed (4.4 minutes, three workers,
+- The chain: all 341 tests passed (4.8 minutes, three workers,
   Node.js 26 in DDEV).
-  - guards: 147 of 147.
+  - guards: 149 of 149, among them "token used for another page by its
+    id in the query" and "opened in a window: the token is used up".
   - uniform: 60 of 60. Each of the five ways shows each of the five
     pages by the same means, live as `admin` and in the workspace as
     `workspace-editor`. Live, a page that needs a token opens in
@@ -609,13 +611,13 @@ same `PreviewTokenIssuer::issueIfRequired()`. With this state, one
   - backend buttons: 18 of 18, interaction: 54 of 54, compare: 60 of
     60, each in the two cases.
   - By backend way: preview module 197, "View" button of the preview
-    module 36, page module 18, list module 14, context menu 14, edit
+    module 38, page module 18, list module 14, context menu 14, edit
     form 2, all ways compared 10, token route 36, visitor 12, each all
     passed.
-- Only the first change of the chain (97235 PS 28, `10af1b8`): 286
+- Only the first change of the chain (97235 PS 29, `4cabea0`): 288
   passed, 53 failed.
   - Passed: uniform 60 of 60, backend buttons 18 of 18, all tests of
-    the "View" button (36 of 36), the read-only guards, and the tests
+    the "View" button (38 of 38), the read-only guards, and the tests
     of the token itself, its address, the frame and the answer, among
     them "used token again": they get their token from `/typo3/preview`
     of 97235. So 97235 treats each way the same on its own.
@@ -623,14 +625,14 @@ same `PreviewTokenIssuer::issueIfRequired()`. With this state, one
     fields in "Rights of the editor", the token request by postMessage,
     a new token after a reload of the frame), interaction 44 of 54 (the
     next page in the frame), compare 2 of 60.
-- Without the chain (`BASE`): 104 passed, 203 failed, 32 skipped
-  (18.4 minutes). uniform 18 of 60: only the visible page live and the
+- Without the chain (`BASE`): 104 passed, 205 failed, 32 skipped
+  (19.0 minutes). uniform 18 of 60: only the visible page live and the
   page on the host of the backend, which need no token, agree.
 - What stays in the database after the run: page 21, saved live by the
   "View" button of the edit form, and its version in the workspace. The
   copies of the page that the cookie control of the guards makes are
   removed again.
 - Mutations: `make mutation` with two copies of the chain of
-  `core.lock`, `RUNTESTS_ARGS="-b docker"`: 86 of 86 in PHP and 12 of
-  12 in TypeScript caught. Each removed guard made at least one test
+  `core.lock`, `RUNTESTS_ARGS="-b docker"`: 92 of 92 in PHP and 14 of
+  14 in TypeScript caught. Each removed guard made at least one test
   fail.
