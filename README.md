@@ -225,6 +225,13 @@ The tests use the Playwright test runner (`@playwright/test`):
   origins that a page sends to the backend, messages between the
   windows, a foreign website that frames the preview, the "View" link,
   and the end of the session.
+  - The tests of the token itself, its address, the frame, the answer
+    and the end of the session get their token from the link of the
+    "View" button of the preview module (`/typo3/preview`): the editor
+    opens the link and takes the address of its frame, unused. 97235
+    brings this page, so these tests show what 97235 does on its own.
+    Only the tests that send changed fields (rights, addresses,
+    origins, CSRF) use the AJAX route `preview_token` of 98325.
   - Read-only: 15 attempts to write (DataHandler, user settings, rights,
     files), each a test of its own, for `editor` and `admin`: with a
     token each one has to be blocked, with the cookie (control) each
@@ -253,13 +260,23 @@ The tests use the Playwright test runner (`@playwright/test`):
   `/typo3/workspace/preview-control` with a frame with token and a live
   frame without one; the workspace preview gets only the page id, so an
   element has no `#c<uid>` anchor there.
+- `browser/tests/uniform.spec.js`, 30 tests: one rule for every way.
+  Five pages (hidden, start time in the future, frontend group only,
+  visible, hidden on the host of the backend) are opened through the
+  preview module, its "View" button, the page module, the list module
+  and the context menu of the page tree. Each way has to show each page
+  by the same means: with a token in a frame, live directly as for a
+  visitor, or with the cookie on the host of the backend. A last test
+  per page compares what the five ways showed. The note of each test
+  is the address of the window and what the frame showed.
 - `browser/tests/compare.spec.js`, 30 tests: each page with a token and
   with the cookie; what the debug panel and the page show has to be the
   same. Values that differ by design are left out, for example how the
   request was authenticated; that a token can only read and that its
   page is not cached is checked on its own.
 - `browser/support/`: login fixtures, the token request, helpers for the
-  Preview module, the label of a run and the reporter for `compare`.
+  Preview module and the windows of the "View" buttons, the label of a
+  run and the reporter for `compare`.
 
 Each test says what it checks, and each describe block what its tests
 are about (`checks()` and `about()` from `support/fixtures.js`). The
@@ -269,14 +286,14 @@ the same user at the same moment both insert the registry entry
 `core-formProtectionSessionToken:<uid>`, and the second one fails with
 a duplicate key.
 
-`browser/playwright.config.js` runs them in three projects, 279 tests
+`browser/playwright.config.js` runs them in three projects, 339 tests
 in all:
 
 | Project | Users and workspace | Tests |
 |---|---|---|
 | `guards` | editor, and admin for "Read-only", live | `guards.spec.js` |
-| `admin-live` | admin, live | `backend-buttons.spec.js`, `interaction.spec.js`, `compare.spec.js` |
-| `editor-workspace` | workspace-editor, workspace 9200 | `backend-buttons.spec.js`, `interaction.spec.js`, `compare.spec.js` |
+| `admin-live` | admin, live | `backend-buttons.spec.js`, `uniform.spec.js`, `interaction.spec.js`, `compare.spec.js` |
+| `editor-workspace` | workspace-editor, workspace 9200 | `backend-buttons.spec.js`, `uniform.spec.js`, `interaction.spec.js`, `compare.spec.js` |
 
 Each project logs its users in and switches them into its workspace
 through the workspace selector of the backend (AJAX route
@@ -437,12 +454,13 @@ way. The HTML report shows the way as an annotation of each test.
 
 | Way | Entry | Tests |
 |---|---|---|
-| Preview module | Web › Preview, `/typo3/module/page-preview` | the frame asks the backend window for a token with postMessage; links, forms, felogin, indexed_search, read-only attempts and the token-versus-cookie comparison happen inside it |
-| "View" button of the preview module | `/typo3/preview?url=…&page=…&hmac=…` | the backend page that shows the page in a frame with a token, and changed links |
+| Preview module | Web › Preview, `/typo3/module/page-preview` | the backend puts the first token into the address of the frame; for each next page the frame asks the backend window for a token with postMessage; links, forms, felogin, indexed_search, read-only attempts and the token-versus-cookie comparison happen inside it |
+| "View" button of the preview module | `/typo3/preview?url=…&page=…&hmac=…` | the backend page that shows the page in a frame with a token, and changed links; the source of the tokens for the guards on the token itself |
 | Page module: "View webpage" | doc header of Web › Page | new window: live `/typo3/preview`, in a workspace `/typo3/workspace/preview-control` |
 | List module: "View webpage" and "View" | doc header and record actions of Web › List | new window like the page module |
 | Context menu "Show" | page tree, records in the list module | new window like the page module |
 | Edit form: "View" | FormEngine | saves, then a new window like the page module |
+| All ways compared | the ways above, for the same page | `uniform.spec.js`: the five ways showed the page by the same means |
 | Token route, called directly | AJAX route `preview_token` | no click: tokens for changed fields, which a visitor then requests; what an attacker with a backend session can do |
 | Visitor without a backend | the site | requests without a valid token, and the page cache after the previews |
 
@@ -569,38 +587,49 @@ each failed test restarts the worker and waits for its time limits.
 
 ## Results with the chain of 17 December 2026
 
-The chain of `core.lock`: 97235 PS 27, 98766 PS 6, 98325 PS 9 and
-98719 PS 8 on `BASE`. 98325 now holds the former changes 98326, 98327,
-98329 and 98721, and 97235 the former 98720 and 98767. With this state,
-in the instance of `make setup`:
+The chain of `core.lock`: 97235 PS 28, 98766 PS 7, 98325 PS 10 and
+98719 PS 9 on `BASE`. 98325 holds the former changes 98326, 98327,
+98329 and 98721, and 97235 the former 98720 and 98767. In PS 28 the
+Preview module and the workspace preview ask for a token through the
+same `PreviewTokenIssuer::issueIfRequired()`. With this state, one
+`make versions` of the chain, of 97235 alone and of `BASE`:
 
 - mini site: checksum `81e2e7e4bd9255de` (272 records), with the users
   `admin`, `editor` and `workspace-editor`.
-- Playwright, all 279 tests in one `make playwright` with three
-  workers, Node.js 26 in DDEV: 279 passed (4.0 minutes).
-  - guards: 147 of 147 passed.
-  - backend buttons: 9 of 9, live as `admin` and in the workspace as
-    `workspace-editor`.
-  - interaction: 27 of 27, in the same two cases.
-  - compare: 30 of 30 pages equal, in the same two cases.
-  - By backend way: preview module 187, "View" button of the preview
-    module 7, page module 8, list module 4, context menu 4, edit form 2,
-    token route 55, visitor 12, each all passed.
-- The same tests with only the first change of the chain (97235 PS 27,
-  `a49d8e1`): 206 passed, 73 failed. All backend buttons, the "View"
-  button of the preview module and the read-only guards pass (34 of 34
-  with a token), as 97235 now brings the preview page and the "View"
-  links. What fails needs the later changes: new tokens for the next
-  page in the frame (interaction 5 of 27 in each case) and 25 of the 55
-  guards on the token route (guards 120 of 147); compare 29 of 30 in
-  each case.
-- Without the chain (`BASE`): 86 passed, 161 failed, 32 skipped,
-  measured earlier on the same `BASE` with the same tests.
+- The chain: all 339 tests passed (4.4 minutes, three workers,
+  Node.js 26 in DDEV).
+  - guards: 147 of 147.
+  - uniform: 60 of 60. Each of the five ways shows each of the five
+    pages by the same means, live as `admin` and in the workspace as
+    `workspace-editor`. Live, a page that needs a token opens in
+    `/typo3/preview` for each button, a visible page and a page on the
+    host of the backend open directly; in the workspace each button
+    opens `/typo3/workspace/preview-control`.
+  - backend buttons: 18 of 18, interaction: 54 of 54, compare: 60 of
+    60, each in the two cases.
+  - By backend way: preview module 197, "View" button of the preview
+    module 36, page module 18, list module 14, context menu 14, edit
+    form 2, all ways compared 10, token route 36, visitor 12, each all
+    passed.
+- Only the first change of the chain (97235 PS 28, `10af1b8`): 286
+  passed, 53 failed.
+  - Passed: uniform 60 of 60, backend buttons 18 of 18, all tests of
+    the "View" button (36 of 36), the read-only guards, and the tests
+    of the token itself, its address, the frame and the answer, among
+    them "used token again": they get their token from `/typo3/preview`
+    of 97235. So 97235 treats each way the same on its own.
+  - Failed, all needing 98325: 7 guards (the AJAX route for changed
+    fields in "Rights of the editor", the token request by postMessage,
+    a new token after a reload of the frame), interaction 44 of 54 (the
+    next page in the frame), compare 2 of 60.
+- Without the chain (`BASE`): 104 passed, 203 failed, 32 skipped
+  (18.4 minutes). uniform 18 of 60: only the visible page live and the
+  page on the host of the backend, which need no token, agree.
 - What stays in the database after the run: page 21, saved live by the
   "View" button of the edit form, and its version in the workspace. The
   copies of the page that the cookie control of the guards makes are
   removed again.
 - Mutations: all 86 in PHP and 12 in TypeScript still apply to the code
-  of the new chain. The last full run, 86 of 86 and 12 of 12 caught, was
+  of the chain of `core.lock`. The last full run, 86 of 86 and 12 of 12 caught, was
   made with the previous ten changes; `make mutation` for the new chain
   is still to do.

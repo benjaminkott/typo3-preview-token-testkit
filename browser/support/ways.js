@@ -4,7 +4,7 @@ export const WAYS = {
   'preview-module': {
     title: 'Preview module',
     entry: 'Web › Preview, /typo3/module/page-preview',
-    how: 'The page is shown in the frame of the module. The frame asks the backend window for a token with postMessage; the backend issues it through the AJAX route preview_token. Links, forms, reloads and logins happen inside this frame.',
+    how: 'The page is shown in the frame of the module. The backend puts the first token into the address of the frame. For each next page the frame asks the backend window for a token with postMessage, and the backend issues it through the AJAX route preview_token. Links, forms, reloads and logins happen inside this frame.',
   },
   'view-button': {
     title: '"View" button of the preview module',
@@ -30,6 +30,11 @@ export const WAYS = {
     title: 'Edit form: "View"',
     entry: 'FormEngine, "View" in the doc header',
     how: 'Saves the record, then opens a new window like the page module.',
+  },
+  'all-ways': {
+    title: 'All ways compared',
+    entry: 'The ways above, for the same page',
+    how: 'Compares what the preview module, its "View" button, the page module, the list module and the context menu showed for the same page.',
   },
   'token-route': {
     title: 'Token route, called directly',

@@ -6,7 +6,7 @@ import { runLabel } from './support/run-label.js';
 const reportDir = process.env.REPORT_DIR;
 // Names the run in the reports, e.g. "chain cac57fd · guards"
 const label = runLabel();
-const browserTests = /(backend-buttons|interaction|compare)\.spec\.js/;
+const browserTests = /(backend-buttons|uniform|interaction|compare)\.spec\.js/;
 
 export default defineConfig({
   testDir: 'tests',

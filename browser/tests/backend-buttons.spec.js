@@ -10,7 +10,8 @@
 // The token is never in the address of the window.
 import { about, checks, expect, test } from '../support/fixtures.js';
 import * as env from '../support/env.js';
-import { TOKEN_PARAMETER, poll } from '../support/preview.js';
+import { TOKEN_PARAMETER } from '../support/preview.js';
+import { VIEW, openWindow as openWindowOf } from '../support/windows.js';
 
 const HIDDEN = 9212;
 const RENAMED = 9232; // visible; renamed in the workspace to "Renamed (new title)"
@@ -18,7 +19,6 @@ const CONTENT_HIDDEN_PAGE = 9242;
 // "View" in the edit form saves the page before it opens the preview, so it gets a page of its own
 const HIDDEN_FOR_THE_EDIT_FORM = 9221;
 const HIDDEN_ON_BACKEND_HOST = 9312;
-const VIEW = '.module-docheader [data-dispatch-action="TYPO3.WindowManager.localOpen"]';
 
 let backend;
 let workspace;
@@ -36,42 +36,8 @@ async function openModule(path) {
   await expect(moduleFrame().locator(VIEW).first()).toBeVisible();
 }
 
-/** What each frame of a window shows that is a page of the mini site. */
-const readFrames = (popup) => Promise.all(popup.frames().map((frame) => frame.evaluate(() => {
-  const debug = document.querySelector('#debug');
-  return {
-    url: location.href,
-    heading: document.querySelector('h1')?.innerText ?? document.body.innerText.slice(0, 60),
-    authenticatedBy: debug ? JSON.parse(debug.textContent).preview['authenticated by'] : '-',
-    workspace: document.querySelector('#ws')?.innerText ?? '-',
-  };
-}).catch(() => null))).then((frames) => frames.filter((frame) => frame?.url.includes('/mini/')));
-
-const isLiveFrame = (frame) => frame.url.includes('ADMCMD_prev=LIVE');
-
-/**
- * Clicks, waits for the new window and reads it: its address, the frame with the page (in a workspace the
- * frame of the workspace version) and in a workspace the frame with the live page. Closes the window.
- */
-async function openWindow(click) {
-  const [popup] = await Promise.all([backend.context.waitForEvent('page', { timeout: 10_000 }), click()]);
-  try {
-    await popup.waitForLoadState();
-    const frames = await poll(async () => {
-      const found = await readFrames(popup);
-      const page = found.find((frame) => !isLiveFrame(frame) && frame.authenticatedBy !== '-');
-      return page && (live || found.some(isLiveFrame)) ? found : null;
-    });
-    expect(frames, `the window ${popup.url()} shows the page`).toBeTruthy();
-    return {
-      address: popup.url(),
-      page: frames.find((frame) => !isLiveFrame(frame) && frame.authenticatedBy !== '-'),
-      live: frames.find(isLiveFrame),
-    };
-  } finally {
-    await popup.close();
-  }
-}
+/** Clicks, waits for the new window and reads it, see openWindow() of support/windows.js. */
+const openWindow = (click) => openWindowOf(backend.context, click, !live);
 
 const pathOf = (address) => new URL(address).pathname;
 
