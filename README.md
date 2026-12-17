@@ -588,9 +588,9 @@ each failed test restarts the worker and waits for its time limits.
 
 ## Results with the chain of 17 December 2026
 
-The chain of `core.lock`: 97235 PS 29, 98766 PS 8, 98325 PS 11 and
-98719 PS 10 on `BASE`, with the fixes after the security review of 17
-December 2026. 98325 holds the former changes 98326, 98327,
+The chain of `core.lock`: 97235 PS 30, 98766 PS 9, 98325 PS 12 and
+98719 PS 11 on `BASE` (`main` of 18 December 2026), with the fixes after
+the security review of 17 December 2026. 98325 holds the former changes 98326, 98327,
 98329 and 98721, and 97235 the former 98720 and 98767. In PS 28 the
 Preview module and the workspace preview ask for a token through the
 same `PreviewTokenIssuer::issueIfRequired()`. With this state, one
@@ -614,7 +614,7 @@ same `PreviewTokenIssuer::issueIfRequired()`. With this state, one
     module 38, page module 18, list module 14, context menu 14, edit
     form 2, all ways compared 10, token route 36, visitor 12, each all
     passed.
-- Only the first change of the chain (97235 PS 29, `4cabea0`): 288
+- Only the first change of the chain (97235 PS 30, `0921a8e`): 288
   passed, 53 failed.
   - Passed: uniform 60 of 60, backend buttons 18 of 18, all tests of
     the "View" button (38 of 38), the read-only guards, and the tests
@@ -626,7 +626,7 @@ same `PreviewTokenIssuer::issueIfRequired()`. With this state, one
     a new token after a reload of the frame), interaction 44 of 54 (the
     next page in the frame), compare 2 of 60.
 - Without the chain (`BASE`): 104 passed, 205 failed, 32 skipped
-  (19.0 minutes). uniform 18 of 60: only the visible page live and the
+  (19.4 minutes). uniform 18 of 60: only the visible page live and the
   page on the host of the backend, which need no token, agree.
 - What stays in the database after the run: page 21, saved live by the
   "View" button of the edit form, and its version in the workspace. The

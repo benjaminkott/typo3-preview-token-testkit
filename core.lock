@@ -2,13 +2,13 @@
 # The mutation scripts look for exact lines of this code, and the results in the README hold for it.
 # setup.sh compares the linked checkout with TIP; README, "Counter-test", uses BASE.
 GERRIT=https://review.typo3.org/Packages/TYPO3.CMS
-BASE=271138e62477faab58a47b0644b53ab5dbc4c723
-TIP=202d09a6f520aae9e8d944baf8be23b3c355853e
-TIP_REF=refs/changes/19/98719/10
+BASE=84a6c475a0379338a6305f26acfa38de1690ecb3
+TIP=f3ec0b3a96166f5351aba45c12243a531a0c1055
+TIP_REF=refs/changes/19/98719/11
 # Change, patch set, commit, in their order on BASE
 CHAIN="
-97235 29 4cabea00b48190ba8bd8ce030b10d1aa5da71f97 Preview hidden pages across site domains
-98766 8 f8267f1cfe2e6b38b61d8f9bd3bb9e8822b2acbe Keep the preview on redirects
-98325 11 5907f8c30ac1ddec055bef7f431c2c704527427f Continue the preview on the next page of the frame
-98719 10 202d09a6f520aae9e8d944baf8be23b3c355853e Keep the simulated date and groups in a preview
+97235 30 0921a8eb02de024ee2e13a27e808af129e30cc59 Preview hidden pages across site domains
+98766 9 d7ef2451727a424e7e43e47f0820c2abf608ba27 Keep the preview on redirects
+98325 12 431587717d42b8ea9ba6ec4050bf2399757252a0 Continue the preview on the next page of the frame
+98719 11 f3ec0b3a96166f5351aba45c12243a531a0c1055 Keep the simulated date and groups in a preview
 "
