@@ -118,17 +118,32 @@ run_clean() {
   echo "results/: $(ls "$KIT/results" | wc -l) entries, $(du -sh "$KIT/results" | cut -f1)"
 }
 
+# After each command: keeps the newest comparison and the runs it shows, the newest report, the newest
+# KEEP_RUNS runs (default 3) and the setup logs, and removes the rest. CLEAN=no switches it off.
+auto_clean() {
+  [ "${CLEAN:-yes}" = no ] && return
+  local names compare
+  names=$(cd "$KIT/results" && ls -d setup-*.log 2>/dev/null; ls -d report-* 2>/dev/null | tail -1;
+    ls -d 20[0-9][0-9]-* 2>/dev/null | tail -n "${KEEP_RUNS:-3}")
+  compare=$(cd "$KIT/results" && ls -d compare-* 2>/dev/null | tail -1)
+  if [ -n "$compare" ]; then
+    names+=" $compare $(grep -o "\.\./20[0-9-]*/" "$KIT/results/$compare/index.html" | tr -d ./ | sort -u)"
+  fi
+  run_clean $names
+}
+
 case "${1:-all}" in
   all) shift; new_results; run_deploy; run_tests "$@" ;;
   deploy) new_results; run_deploy ;;
   tests) shift; new_results; run_tests "$@" ;;
   mutation) new_results; "$KIT/mutation/run.sh" "${2:-2}" "$RESULTS" || failed=1 ;;
-  compare) shift; run_compare "$@"; exit 0 ;;
-  report) shift; run_report "$@"; exit 0 ;;
+  compare) shift; run_compare "$@"; auto_clean; exit 0 ;;
+  report) shift; run_report "$@"; auto_clean; exit 0 ;;
   last-run) run_dir last; exit 0 ;;
   clean) shift; run_clean "$@"; exit 0 ;;
   show) mkdir -p "$KIT/results"; exec node "$KIT/lib/serve.mjs" "$KIT/results" "${2:-9400}" ;;
   *) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
+auto_clean
 echo "Logs: $RESULTS"
 exit $failed

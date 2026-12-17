@@ -11,6 +11,8 @@
 #   N         copies for make mutation, default 2
 #   PORT      port for make show, default 9400
 #   KEEP      folders in results/ that make clean keeps, e.g. the runs of a comparison and the comparison
+#   KEEP_RUNS runs that each command keeps besides the newest comparison and its runs, default 3
+#   CLEAN     "no" keeps all old runs
 
 SHELL := /bin/bash
 .DEFAULT_GOAL := help

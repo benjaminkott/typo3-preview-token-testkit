@@ -4,7 +4,8 @@
 #   lib/versions.sh ../typo3-core ../typo3-core-first ../typo3-core-base [-- <options of playwright test>]
 #
 # For each checkout: link it (lib/setup.sh), build the mini site, run all tests. At the end the first
-# checkout is linked again, and one comparison page shows all runs side by side.
+# checkout is linked again, and one comparison page shows all runs side by side. The old runs are
+# removed only after the comparison, which keeps its runs.
 set -e
 . "$(dirname "$0")/common.sh"
 
@@ -24,7 +25,7 @@ for core in "${cores[@]}"; do
   "$KIT/lib/setup.sh" "$core" > "$KIT/results/setup-$(basename "$core").log" 2>&1 \
     || { tail -20 "$KIT/results/setup-$(basename "$core").log"; exit 1; }
   # A failed test must not stop the other checkouts
-  "$KIT/lib/run.sh" all "$@" || true
+  CLEAN=no "$KIT/lib/run.sh" all "$@" || true
   runs+=("$(cd "$KIT" && "$KIT/lib/run.sh" last-run)")
 done
 step "Linking ${cores[0]} again"

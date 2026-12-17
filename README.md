@@ -324,6 +324,13 @@ make report RUNS="2026-12-17-111730 2026-12-17-111849"
 make show                                               # http://127.0.0.1:9400/
 ```
 
+`results/` cleans itself after each command: it keeps the newest
+comparison and the runs it shows, the newest report, the newest three
+runs (`KEEP_RUNS=<n>` for more) and the setup logs. A failed run can
+take more than 1 GB, because its traces are in `artifacts/`, in the
+blob report and in the HTML report. `CLEAN=no` keeps everything;
+`make clean KEEP="…"` removes all but the named folders at once.
+
 - `compare` prints a summary and writes `results/compare-<time>/`: key
   figures, a card per run with its result, then the tests by case and
   describe block, one column per run. Filters show the differences, the
