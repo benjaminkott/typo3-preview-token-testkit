@@ -10,8 +10,8 @@ in a real browser:
   the same small website twice, with menus, hidden pages, workspace
   changes, content elements, redirects and Extbase forms. Each page shows
   a debug panel.
-- `instance/`: scripts that put the extension into a TYPO3 instance and
-  build the website.
+- `lib/`: what `setup.sh` and `run-tests.sh` share, the template of the
+  site configuration and the script that writes `build/composer.json`.
 - `browser/`: three Playwright probes. They attack the token, compare a
   preview with a token against a preview with the cookie, and follow every
   way to the next page.
@@ -52,14 +52,18 @@ works in the container.
 3. writes `build/composer.json`, the PHP version of the core and the
    read-only mount,
 4. starts DDEV and runs `composer update`,
-5. the first time, runs `bin/typo3 setup` (administrator `admin`, the
-   password is printed and kept in `.env`) and allows the two hosts
+5. the first time, runs `bin/typo3 setup` and allows the two hosts
    `typo3-preview-token-testkit.ddev.site` and
    `site-b.typo3-preview-token-testkit.ddev.site`,
-6. writes the hosts to `.env` and installs Playwright.
+6. builds the mini site and installs Playwright.
+
+Then log in at `https://typo3-preview-token-testkit.ddev.site/typo3/` as
+`admin` (administrator) or `editor`, both with the password
+`#Password1`. `bin/typo3 setup` needs an administrator of its own; the
+script removes it again, because the mini site brings these two.
 
 Run it again after the checkout changed, or to link another one. `core`,
-`.env`, `build/` and `results/` are local and ignored by git.
+`build/` and `results/` are local and ignored by git.
 
 `./run-tests.sh` builds the mini site and runs all probes. It prints one
 line per probe, writes the logs to `results/<time>/` and exits with 1 if
@@ -89,8 +93,8 @@ patch set, update `core.lock` and the mutations that report
 
 ## Build the website
 
-`./run-tests.sh` and `./run-tests.sh deploy` call `instance/deploy.sh`.
-It writes the two site configurations `mini-token` and `mini-cookie` to
+`./run-tests.sh` and `./run-tests.sh deploy` build it: they write the
+two site configurations `mini-token` and `mini-cookie` to
 `build/config/sites/` and runs `bin/typo3 preview:minisite`.
 
 Run it again at any time. The command removes its own records first and
@@ -104,10 +108,11 @@ same checksum have the same mini site. To see what differs, write the
 data of both and compare them:
 
 ```bash
-instance/deploy.sh --checksum-data=var/checksum.json   # writes build/var/checksum.json
+. lib/common.sh                                        # defines typo3 and deploy
+deploy --checksum-data=var/checksum.json               # writes build/var/checksum.json
 ```
 
-With the chain of `core.lock`, the checksum is `7eed36949b452520`
+With the chain of `core.lock`, the checksum is `f867d5ae70aec0b7`
 (248 records).
 
 ### What the command creates
@@ -115,14 +120,15 @@ With the chain of `core.lock`, the checksum is `7eed36949b452520`
 | | |
 |---|---|
 | Page trees | 9200 on `TOKEN_HOST` (a preview needs a token), 9300 on `BACKEND_HOST` (the cookie is enough). Both have the same pages under `/mini/`. |
-| Users | `mini-admin` (administrator) and `mini-editor` (editor with the group "Mini site editors"), both with the password `Mini-Test-2026!` |
+| Users | `admin` (administrator) and `editor` (editor with the group "Mini site editors"), both with the password `#Password1` |
 | Workspace | "Mini site" (9200) with changes on pages and content elements |
 | Frontend group | "Mini site visitors" (9200), for pages and elements with access restrictions |
 | Redirects | `/mini/redirect-to-hidden` (absolute address of a hidden page) and `/mini/redirect-to-visible` (`t3://page`) on each host |
 | Files | `preview-mini-site.png` and `preview-guard.txt` in the default storage |
 
 The password is for a local test instance only. Do not build the
-website in an instance that others can reach.
+website in an instance that others can reach. If other users with the
+names `admin` or `editor` exist, the command stops and names them.
 
 The pages, below `/mini/`:
 
@@ -137,7 +143,7 @@ The pages, below `/mini/`:
 - **Interaction**: links, a shortcut, redirects, script navigations, back
   and reload (page 52), GET and POST forms with Extbase (page 54), a page
   that tries 15 ways to write (page 56), and a hidden page that
-  `mini-editor` may not see (page 57).
+  `editor` may not see (page 57).
 - **Languages**: a translated page, a hidden translation and a hidden
   page with a translation.
 
@@ -149,8 +155,9 @@ data is in `script#debug` as JSON, which the probes read.
 ### Put a user into the workspace
 
 ```bash
-instance/workspace.sh mini-editor 9200
-instance/workspace.sh mini-editor 0
+. lib/common.sh
+typo3 preview:minisite:workspace editor 9200
+typo3 preview:minisite:workspace editor 0
 ```
 
 Building the website again puts both users back into the live
@@ -162,19 +169,19 @@ workspace.
 browser shown:
 
 ```bash
-. lib/env.sh            # BACKEND_URL and TOKEN_SITE_URL from .env
+. lib/common.sh         # sets BACKEND_URL and TOKEN_SITE_URL
 cd browser
 HEADED=1 node run.mjs guards
 ONLY="The token itself,Answer" node run.mjs guards
-MINI_USER=mini-editor node run.mjs interaction
+MINI_USER=editor node run.mjs interaction
 ```
 
 | Variable | Meaning |
 |---|---|
 | `BACKEND_URL` | Address of the backend host, without a path |
 | `TOKEN_SITE_URL` | Address of the second host, without a path |
-| `MINI_USER` | User for `interaction` and `compare`, default `mini-admin` |
-| `MINI_PASSWORD` | Default `Mini-Test-2026!` |
+| `MINI_USER` | User for `interaction` and `compare`, default `admin` |
+| `MINI_PASSWORD` | Default `#Password1` |
 | `ONLY` | `guards` only: names of sections, separated by commas |
 | `PART` | `compare` only: start and end of the page list, for example `0,10` |
 | `HEADED` | Any value shows the browser |
@@ -205,7 +212,8 @@ Run the probes one at a time and not while `runTests.sh` starts or stops
 containers. A change of the container network breaks running requests.
 
 To check a workspace, put the user into it first with
-`instance/workspace.sh`. `run-tests.sh` does this for `mini-editor`.
+`typo3 preview:minisite:workspace`. `run-tests.sh` does this for
+`editor`.
 
 ### Known differences that are no errors
 
@@ -239,14 +247,13 @@ if a test fails.
 MUTATION_FILTER=redirect ./run-tests.sh mutation 1    # only mutations with "redirect" in the name
 ```
 
-If `core/Build/node_modules` is missing, the script installs it first
-with `runTests.sh -s npm -- ci`.
-
-`run-tests.sh` copies `core/` without `.git` to
-`~/.cache/typo3-preview-token-testkit/` (or `MUTATION_DIR`), about 5 GB
-each, and removes the copies at the end unless `KEEP_COPIES` is set.
-`RUNTESTS_ARGS` passes options to `runTests.sh`, for example
-`RUNTESTS_ARGS="-b docker"`. The scripts also run alone:
+`mutation/run.sh` does the work. It copies `core/` without `.git` to
+`~/.cache/typo3-preview-token-testkit/` (or `MUTATION_DIR`), runs
+`composer install` and `npm ci` there, so nothing is written into the
+checkout, and removes the copies at the end unless `KEEP_COPIES` is set.
+Each copy needs a few GB. `RUNTESTS_ARGS` passes options to
+`runTests.sh`, for example `RUNTESTS_ARGS="-b docker"`. The Python
+scripts also run alone, on copies made by hand:
 
 ```bash
 python3 mutation/mutate-php.py /tmp/copy1 /tmp/copy2
@@ -268,10 +275,10 @@ before each test run. One mutation takes a few minutes.
 With the state of `core.lock`, in the instance of `setup.sh`, built from
 a fresh clone of the core:
 
-- mini site: checksum `7eed36949b452520` (248 records).
+- mini site: checksum `f867d5ae70aec0b7` (248 records).
 - guards: 86 of 86 checks passed.
-- interaction: 18 of 18 passed, live as `mini-admin` and in the workspace
-  as `mini-editor`.
+- interaction: 18 of 18 passed, live as `admin` and in the workspace
+  as `editor`.
 - compare: 30 of 30 pages equal, in the same two cases.
 - Mutations: 86 of 86 in PHP and 12 of 12 in TypeScript caught. This
   full run was made with the same ten patches on the previous base of

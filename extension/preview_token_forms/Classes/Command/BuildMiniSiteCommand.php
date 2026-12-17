@@ -38,7 +38,8 @@ final class BuildMiniSiteCommand extends Command
     public const GUARD_FILE = 'preview-guard.txt';
     public const GUARD_FILE_CONTENT = 'The preview must not change this file';
     private const GROUP = 9200;
-    private const PASSWORD = 'Mini-Test-2026!';
+    private const PASSWORD = '#Password1';
+    private const USERS = ['admin', 'editor'];
     private const IMAGE = 'preview-mini-site.png';
 
     private int $image = 0;
@@ -62,6 +63,7 @@ final class BuildMiniSiteCommand extends Command
             $this->remove($root);
         }
         $this->resetAutoIncrement();
+        $this->checkUserNames();
         $this->buildAccess();
         foreach ($titles as $root => $title) {
             $this->nextContent = $root * 100;
@@ -72,12 +74,25 @@ final class BuildMiniSiteCommand extends Command
             $this->changeInWorkspace($root);
             $this->useWorkspace(0);
         }
-        $output->writeln('Users: mini-admin and mini-editor, password ' . self::PASSWORD . ', workspace "Mini site" (' . self::WORKSPACE . ')');
+        $output->writeln('Users: admin and editor, password ' . self::PASSWORD . ', workspace "Mini site" (' . self::WORKSPACE . ')');
         $output->writeln('Checksum: ' . $this->checksum($input->getOption('checksum-data')));
         if ($this->hasWebhookForRedirects()) {
             $output->writeln('<comment>Warning: a webhook for typo3/redirect-was-hit is active. It is sent during the request, so each redirect waits for it, and the redirects of the mini site may be too slow for the probes.</comment>');
         }
         return Command::SUCCESS;
+    }
+
+    /**
+     * The users of the mini site have common names. Another user with such a name would get a changed name
+     * from the DataHandler, and the probes would log in as somebody else.
+     */
+    private function checkUserNames(): void
+    {
+        $taken = $this->connectionPool->getConnectionForTable('be_users')
+            ->executeQuery('SELECT uid, username FROM be_users WHERE username IN (?, ?) AND deleted = 0', [self::USERS[0], self::USERS[1]])->fetchAllKeyValue();
+        if ($taken !== []) {
+            throw new \RuntimeException('Other backend users have the names of the users of the mini site: ' . implode(', ', array_map(static fn(int $uid, string $name): string => $name . ' (uid ' . $uid . ')', array_keys($taken), $taken)), 1797498206);
+        }
     }
 
     private function buildAccess(): void
@@ -95,8 +110,8 @@ final class BuildMiniSiteCommand extends Command
         $this->data('be_groups', self::GROUP, ['pid' => 0, 'title' => 'Mini site editors', 'db_mountpoints' => self::TOKEN . ',' . self::COOKIE,
             'groupMods' => 'web_layout,records,page_preview,workspaces_admin', 'tables_select' => 'pages,tt_content', 'tables_modify' => 'pages,tt_content',
             'allowed_languages' => '0,1', 'explicit_allowdeny' => 'tt_content:CType:text', 'workspace_perms' => 1, 'pagetypes_select' => '1,4']);
-        $this->data('be_users', self::GROUP, ['pid' => 0, 'username' => 'mini-admin', 'password' => self::PASSWORD, 'disable' => 0, 'admin' => 1]);
-        $this->data('be_users', self::GROUP + 1, ['pid' => 0, 'username' => 'mini-editor', 'password' => self::PASSWORD, 'disable' => 0, 'admin' => 0, 'usergroup' => (string)self::GROUP, 'options' => 3, 'workspace_perms' => 1]);
+        $this->data('be_users', self::GROUP, ['pid' => 0, 'username' => self::USERS[0], 'password' => self::PASSWORD, 'disable' => 0, 'admin' => 1]);
+        $this->data('be_users', self::GROUP + 1, ['pid' => 0, 'username' => self::USERS[1], 'password' => self::PASSWORD, 'disable' => 0, 'admin' => 0, 'usergroup' => (string)self::GROUP, 'options' => 3, 'workspace_perms' => 1]);
         $this->data('sys_workspace', self::WORKSPACE, ['pid' => 0, 'title' => 'Mini site', 'adminusers' => 'be_users_' . self::GROUP, 'members' => 'be_groups_' . self::GROUP]);
     }
 
@@ -137,7 +152,7 @@ final class BuildMiniSiteCommand extends Command
             54 => [50, ['title' => 'Forms hidden page', 'hidden' => 1]],
             55 => [50, ['title' => 'Guards visible page']],
             56 => [50, ['title' => 'Guards hidden page', 'hidden' => 1]],
-            57 => [50, ['title' => 'Hidden without access for mini-editor', 'hidden' => 1, 'perms_everybody' => 0]],
+            57 => [50, ['title' => 'Hidden without access for editor', 'hidden' => 1, 'perms_everybody' => 0]],
             60 => [0, ['title' => 'Languages']],
             61 => [60, ['title' => 'Translated']],
             62 => [60, ['title' => 'Hidden translation']],

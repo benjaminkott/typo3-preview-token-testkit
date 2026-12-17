@@ -12,8 +12,8 @@ const trim = (value) => value?.replace(/\/+$/, '');
 const cfg = {
   backend: trim(env.BACKEND_URL),
   site: trim(env.TOKEN_SITE_URL),
-  user: env.MINI_USER ?? 'mini-admin',
-  password: env.MINI_PASSWORD ?? 'Mini-Test-2026!',
+  user: env.MINI_USER ?? 'admin',
+  password: env.MINI_PASSWORD ?? '#Password1',
   only: env.ONLY ? env.ONLY.split(',').map((section) => section.trim()) : null,
   part: env.PART ? env.PART.split(',').map(Number) : null,
 };

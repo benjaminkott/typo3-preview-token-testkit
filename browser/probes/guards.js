@@ -12,7 +12,7 @@ export default async (page0, cfg) => {
   const FRAME={'Sec-Fetch-Dest':'iframe','Sec-Fetch-Mode':'navigate','Sec-Fetch-Site':'cross-site'};
   const visitor=await browser.newContext({ignoreHTTPSErrors:true}); const get=async(url,headers=FRAME,o={})=>{ const r=await visitor.request.get(url,{headers,maxRedirects:0,failOnStatusCode:false,...o}); return {status:r.status(),text:await r.text(),h:r.headers(),all:r.headersArray()}; };
   const shows=(r,t='Text of Hidden')=>r.status===200&&r.text.includes(t);
-  let E; try { E=await login('mini-editor'); } catch(e) { return 'LOGIN FAILED '+e.message.slice(0,200); }
+  let E; try { E=await login('editor'); } catch(e) { return 'LOGIN FAILED '+e.message.slice(0,200); }
   const tok=async(a=HIDDEN,pageId=P_HIDDEN,origin=OWN)=>(await ajax(E.page,{address:a,origin,pageId})).address;
   const full=new URL(await E.page.evaluate(()=>TYPO3.settings.ajaxUrls.preview_token),H).href;
   const ONLY=cfg.only;
@@ -41,15 +41,15 @@ export default async (page0, cfg) => {
   check('not stored by browser or proxy',good.h['cache-control']==='private, no-store',good.h['cache-control']); check('not indexed',good.h['x-robots-tag']==='noindex');
   check('only site and backend may frame it',new RegExp("frame-ancestors 'self' "+H.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(;|$)').test(good.h['content-security-policy']??''),'CSP: '+(good.h['content-security-policy']??'none')+' XFO: '+(good.h['x-frame-options']??'none'));
   check('sets no cookie of the backend',!good.all.some(x=>/^set-cookie$/i.test(x.name)&&/be_typo_user/.test(x.value)));
-  r=await get(HIDDEN+'?__t3ct=x'); check('denial page names neither page nor user',!/Text of|mini-editor|mini-admin|stack|Exception/i.test(r.text),r.text.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').slice(0,120));
+  r=await get(HIDDEN+'?__t3ct=x'); check('denial page names neither page nor user',!/Text of|\beditor\b|\badmin\b|stack|Exception/i.test(r.text),r.text.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').slice(0,120));
   r=await get(HIDDEN,{}); check('page cache: hidden page still hidden for visitors',r.status===404,r.status);
   r=await get(OWN+'/mini/pages/visible',{}); check('page cache: menu of visitors has no hidden page',r.status===200&&!/Hidden with subpages|preview-navigation/.test(r.text),r.status);
   });
   await section('Rights of the editor',60,async()=>{
-  r=await ajax(E.page,{address:OWN+'/mini/interaction/hidden-without-access-for-mini-editor',origin:OWN,pageId:9257}); check('page without access: no token',r.status===403&&r.address===null,r.status);
+  r=await ajax(E.page,{address:OWN+'/mini/interaction/hidden-without-access-for-editor',origin:OWN,pageId:9257}); check('page without access: no token',r.status===403&&r.address===null,r.status);
   r=await ajax(E.page,{address:HIDDEN,origin:OWN,pageId:9002}); check('page outside the mounts: no token',r.status===403&&r.address===null,r.status);
   for(const p of [0,-1]){ r=await ajax(E.page,{address:HIDDEN,origin:OWN,pageId:p}); check('page '+p+': no token',r.status===403&&r.address===null,r.status); }
-  t=await tok(OWN+'/mini/interaction/hidden-without-access-for-mini-editor'); r=await get(t??OWN); check('token for an own page, address of the page without access',r.status===403&&!/Text of Hidden without/.test(r.text),r.status);
+  t=await tok(OWN+'/mini/interaction/hidden-without-access-for-editor'); r=await get(t??OWN); check('token for an own page, address of the page without access',r.status===403&&!/Text of Hidden without/.test(r.text),r.status);
   for(const id of [9257,9002,9312]){ t=await tok(HIDDEN+'?id='+id); r=await get(t??OWN); check('token for an own page with ?id='+id,r.status!==200||shows(r),r.status); }
   t=await tok(OWN+'/mini/?id=9257'); r=await get(t??OWN); check('token for the root page with ?id=9257',!/Text of Hidden without/.test(r.text),r.status);
   });
@@ -90,7 +90,7 @@ export default async (page0, cfg) => {
     r=await open(q=>q.set('token','0')); check('link with a wrong route token',!/__t3ct/.test(r.text),r.status); }
   });
   await section('Read-only',90,async()=>{
-  for(const user of ['mini-editor','mini-admin']){ const U=user==='mini-editor'?E:await login(user); for(const root of [9200,9300]){ await U.page.goto(H+'/typo3/module/page-preview?id='+(root+56)); let g=null; for(let i=0;i<60&&!g;i++){ await U.page.waitForTimeout(250); for(const x of U.page.frames()) g??=await x.evaluate(()=>{ const e=document.querySelector('#guards'); return e&&{g:JSON.parse(e.textContent),by:JSON.parse(document.querySelector('#debug').textContent).preview['authenticated by'],panel:!!document.querySelector('[id*="TSFE_ADMIN"],typo3-adminpanel')}; }).catch(()=>null); }
+  for(const user of ['editor','admin']){ const U=user==='editor'?E:await login(user); for(const root of [9200,9300]){ await U.page.goto(H+'/typo3/module/page-preview?id='+(root+56)); let g=null; for(let i=0;i<60&&!g;i++){ await U.page.waitForTimeout(250); for(const x of U.page.frames()) g??=await x.evaluate(()=>{ const e=document.querySelector('#guards'); return e&&{g:JSON.parse(e.textContent),by:JSON.parse(document.querySelector('#debug').textContent).preview['authenticated by'],panel:!!document.querySelector('[id*="TSFE_ADMIN"],typo3-adminpanel')}; }).catch(()=>null); }
       if(!g){ check(`${user} on ${root}`,false,'no guards page'); continue; } const w=Object.entries(g.g).filter(([,v])=>v==='WRITTEN').map(([k])=>k), all=Object.keys(g.g).length;
       if(root===9200){ check(`${user} with a token writes nothing (${all} attempts)`,g.by==='token'&&w.length===0&&all>10,w.join(', ')||Object.entries(g.g).map(([k,v])=>k+': '+v.slice(0,22)).join('; ')); check(`${user} with a token sees no admin panel`,!g.panel); } else out.push(`     control ${user} with the cookie: ${w.length} of ${all} write; not: ${Object.entries(g.g).filter(([,v])=>v!=='WRITTEN').map(([k,v])=>k+' ('+v+')').join(', ')}`); }
     if(U!==E) await U.ctx.close(); }

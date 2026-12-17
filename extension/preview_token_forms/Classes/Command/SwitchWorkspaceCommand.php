@@ -25,7 +25,7 @@ final class SwitchWorkspaceCommand extends Command
 
     protected function configure(): void
     {
-        $this->addArgument('user', InputArgument::REQUIRED, 'mini-admin or mini-editor');
+        $this->addArgument('user', InputArgument::REQUIRED, 'admin or editor');
         $this->addArgument('workspace', InputArgument::REQUIRED, '0 or ' . BuildMiniSiteCommand::WORKSPACE);
     }
 
@@ -33,8 +33,8 @@ final class SwitchWorkspaceCommand extends Command
     {
         $user = (string)$input->getArgument('user');
         $workspace = (int)$input->getArgument('workspace');
-        if (!in_array($user, ['mini-admin', 'mini-editor'], true) || !in_array($workspace, [0, BuildMiniSiteCommand::WORKSPACE], true)) {
-            $output->writeln('<error>Use mini-admin or mini-editor and the workspace 0 or ' . BuildMiniSiteCommand::WORKSPACE . '</error>');
+        if (!in_array($user, ['admin', 'editor'], true) || !in_array($workspace, [0, BuildMiniSiteCommand::WORKSPACE], true)) {
+            $output->writeln('<error>Use admin or editor and the workspace 0 or ' . BuildMiniSiteCommand::WORKSPACE . '</error>');
             return Command::INVALID;
         }
         $this->connectionPool->getConnectionForTable('be_users')->update('be_users', ['workspace_id' => $workspace], ['username' => $user, 'deleted' => 0]);
