@@ -2,6 +2,7 @@
 # The commands behind the targets of the Makefile; see "make help".
 #
 #   lib/run.sh all | deploy | tests [args] | mutation [n] | compare [run ...] | report [run ...] | show [port]
+#   lib/run.sh clean [name ...]
 #
 # Each run goes to results/<time>/ with logs, HTML reports and run.json. A run is named by its folder or
 # "last". RUN_LABEL names the run in the reports, default from core.lock, e.g. "chain 24fc314".
@@ -106,6 +107,17 @@ run_report() {
   echo "Show it: make show"
 }
 
+# clean [name ...]: removes everything in results/ except the named runs, comparisons and reports
+run_clean() {
+  local keep=" $* " entry
+  for entry in "$KIT"/results/*; do
+    [ -e "$entry" ] || continue
+    case "$keep" in *" $(basename "$entry") "*) continue ;; esac
+    rm -rf "$entry"
+  done
+  echo "results/: $(ls "$KIT/results" | wc -l) entries, $(du -sh "$KIT/results" | cut -f1)"
+}
+
 case "${1:-all}" in
   all) shift; new_results; run_deploy; run_tests "$@" ;;
   deploy) new_results; run_deploy ;;
@@ -114,6 +126,7 @@ case "${1:-all}" in
   compare) shift; run_compare "$@"; exit 0 ;;
   report) shift; run_report "$@"; exit 0 ;;
   last-run) run_dir last; exit 0 ;;
+  clean) shift; run_clean "$@"; exit 0 ;;
   show) mkdir -p "$KIT/results"; exec node "$KIT/lib/serve.mjs" "$KIT/results" "${2:-9400}" ;;
   *) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

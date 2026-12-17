@@ -80,6 +80,7 @@ The targets of the `Makefile`:
 | `make report RUNS="…"` | one HTML report of several runs |
 | `make show PORT=…` | serves `results/` on `127.0.0.1`, default port 9400 |
 | `make mutation N=…` | checks that the tests cover each guard |
+| `make clean KEEP="…"` | removes the runs, comparisons and reports in `results/` except the folders in `KEEP` |
 
 `make test` and `make playwright` take `GREP=<text>` (only tests whose
 title matches), `PROJECT=guards|admin-live|editor-workspace`,

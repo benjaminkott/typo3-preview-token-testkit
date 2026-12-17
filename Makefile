@@ -10,10 +10,11 @@
 #   RUNS      runs for make compare and make report: folders in results/ or "last"
 #   N         copies for make mutation, default 2
 #   PORT      port for make show, default 9400
+#   KEEP      folders in results/ that make clean keeps, e.g. the runs of a comparison and the comparison
 
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
-.PHONY: help setup deploy test playwright versions compare report show mutation
+.PHONY: help setup deploy test playwright versions compare report show clean mutation
 
 N ?= 2
 PORT ?= 9400
@@ -47,6 +48,9 @@ report: ## One Playwright HTML report of RUNS, default the last run
 
 show: ## Serve results/ on http://127.0.0.1:PORT/
 	@lib/run.sh show $(PORT)
+
+clean: ## Remove the runs, comparisons and reports in results/, except the folders in KEEP
+	@lib/run.sh clean $(KEEP)
 
 mutation: ## Remove each guard in N copies of the core and check that a test fails (slow)
 	@lib/run.sh mutation $(N)
