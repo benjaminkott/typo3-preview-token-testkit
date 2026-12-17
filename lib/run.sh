@@ -27,10 +27,12 @@ write_run_json() {
   if [ -f "$RESULTS/deploy.log" ]; then
     checksum=$(grep -o 'Checksum: .*' "$RESULTS/deploy.log" | cut -d' ' -f2-)
   fi
-  node -e 'const [file, label, core, state, checksum, args] = process.argv.slice(1);
-    require("fs").writeFileSync(file, JSON.stringify({ label, core, state, checksum: checksum || null,
+  # "tests" is the state of the tests (tests_hash), so make versions can reuse the run for the same core
+  node -e 'const [file, label, core, tests, state, checksum, args] = process.argv.slice(1);
+    require("fs").writeFileSync(file, JSON.stringify({ label, core, tests, state, checksum: checksum || null,
       arguments: args, time: new Date().toISOString() }, null, 2) + "\n");' \
-    "$RESULTS/run.json" "$LABEL" "$(git -C "$KIT/core" rev-parse HEAD)" "$(RUN_LABEL= node "$KIT/browser/support/run-label.js")" "$checksum" "$*"
+    "$RESULTS/run.json" "$LABEL" "$(git -C "$KIT/core" rev-parse HEAD)" "$(tests_hash)" \
+    "$(RUN_LABEL= node "$KIT/browser/support/run-label.js")" "$checksum" "$*"
 }
 
 # run_dir <name of a run, its folder or "last"> [<n>]: the folder; "last" with n = 2 is the second last run
@@ -85,7 +87,8 @@ summary() {
   grep -E '^\s+[0-9]+ (passed|failed|flaky|skipped|did not run)' "$1" | tr -s ' ' | paste -sd, -
 }
 
-# compare [run ...]: a page with one line per test and one column per run
+# compare [run ...]: the summary in the terminal and the address of the comparison page for these runs; the page
+# itself (lib/compare/) builds the comparison in the browser
 run_compare() {
   local runs=() run
   if [ $# -eq 0 ]; then
@@ -94,9 +97,7 @@ run_compare() {
   for run in "$@"; do
     runs+=("$(run_dir "$run")")
   done
-  local out=compare-$(date +%Y-%m-%d-%H%M%S)
-  node "$KIT/lib/compare-runs.mjs" "$KIT/results/$out" "${runs[@]}"
-  echo "Show it: $RESULTS_URL/$out/"
+  node "$KIT/lib/compare-runs.mjs" "$RESULTS_URL" "${runs[@]}"
 }
 
 # report [run ...]: merges the blob reports of the runs into one Playwright HTML report
@@ -128,17 +129,30 @@ run_clean() {
   echo "results/: $(ls "$KIT/results" | wc -l) entries, $(du -sh "$KIT/results" | cut -f1)"
 }
 
-# After each command: keeps the newest comparison and the runs it shows, the newest report, the newest
-# KEEP_RUNS runs (default 3) and the setup logs, and removes the rest. CLEAN=no switches it off.
+# After each command: keeps one run per scenario, the newest finished run of all tests (no arguments) of each core
+# commit, and the runs that have not finished; of the runs with arguments (GREP, PROJECT, ...) the newest KEEP_RUNS
+# (default 3); the newest merged report, the runs by hand and the setup logs. Removes the rest. CLEAN=no switches it
+# off.
 auto_clean() {
   [ "${CLEAN:-yes}" = no ] && return
-  local names compare
-  names=$(cd "$KIT/results" && ls -d setup-*.log manual 2>/dev/null; ls -d report-* 2>/dev/null | tail -1;
-    ls -d 20[0-9][0-9]-* 2>/dev/null | tail -n "${KEEP_RUNS:-3}")
-  compare=$(cd "$KIT/results" && ls -d compare-* 2>/dev/null | tail -1)
-  if [ -n "$compare" ]; then
-    names+=" $compare $(grep -o "\.\./20[0-9-]*/" "$KIT/results/$compare/index.html" | tr -d ./ | sort -u)"
-  fi
+  local names partial=0 seen=" " dir core
+  names=$(cd "$KIT/results" && ls -d setup-*.log manual 2>/dev/null; ls -d report-* 2>/dev/null | tail -1)
+  for dir in $(ls -d "$KIT"/results/20[0-9][0-9]-* 2>/dev/null | sort -r); do
+    if grep -q '"finished": false' "$dir/progress.json" 2>/dev/null; then
+      names+=" $(basename "$dir")"
+      continue
+    fi
+    [ -f "$dir/tests.json" ] || continue
+    if [ -n "$(json_field "$dir" arguments)" ]; then
+      partial=$((partial + 1))
+      [ $partial -le "${KEEP_RUNS:-3}" ] && names+=" $(basename "$dir")"
+      continue
+    fi
+    core=$(json_field "$dir" core)
+    case "$seen" in *" $core "*) continue ;; esac
+    seen+="$core "
+    names+=" $(basename "$dir")"
+  done
   run_clean $names
 }
 

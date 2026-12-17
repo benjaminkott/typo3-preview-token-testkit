@@ -1,11 +1,12 @@
 #!/bin/bash
-# Runs all tests against several core checkouts, one after the other, and compares the runs:
+# Runs all tests against several core checkouts and compares the runs:
 #
 #   lib/versions.sh ../typo3-core ../typo3-core-first ../typo3-core-base [-- <options of playwright test>]
 #
-# For each checkout: link it (lib/setup.sh), build the mini site, run all tests. At the end the first
-# checkout is linked again, and one comparison page shows all runs side by side. The old runs are
-# removed only after the comparison, which keeps its runs.
+# For each checkout it takes the newest run in results/ with the same core commit, the same tests (tests_hash in
+# lib/common.sh) and the same options. Only a checkout without one is linked (lib/setup.sh), gets the mini site
+# and runs all tests. RERUN names checkouts to run again anyway, separated by spaces, or "all". If a checkout was
+# linked, the first one is linked again at the end. One comparison page shows all runs side by side.
 set -e
 . "$(dirname "$0")/common.sh"
 
@@ -19,15 +20,35 @@ if [ ${#cores[@]} -lt 2 ]; then
   echo "Name at least two core checkouts: make versions CORES=\"../typo3-core ../typo3-core-base\""
   exit 2
 fi
+mkdir -p "$KIT/results"
+
+# The checkouts of RERUN, as resolved paths
+rerun=" "
+for core in ${RERUN:-}; do
+  [ "$core" = all ] && rerun=all && break
+  rerun+="$(cd "$core" && pwd -P) "
+done
+
 runs=()
+linked=no
 for core in "${cores[@]}"; do
-  step "Linking $core"
+  path=$(cd "$core" && pwd -P)
+  commit=$(git -C "$path" rev-parse HEAD)
+  if [ "$rerun" != all ] && [[ "$rerun" != *" $path "* ]] && run=$(find_run "$commit" "$@"); then
+    step "$core (${commit:0:7}): run $(basename "$run") fits, so it is taken (RERUN=\"$core\" runs it again)"
+    runs+=("$run")
+    continue
+  fi
+  step "Linking $core (${commit:0:7})"
   "$KIT/lib/setup.sh" "$core" > "$KIT/results/setup-$(basename "$core").log" 2>&1 \
     || { tail -20 "$KIT/results/setup-$(basename "$core").log"; exit 1; }
+  linked=yes
   # A failed test must not stop the other checkouts
   CLEAN=no "$KIT/lib/run.sh" all "$@" || true
   runs+=("$(cd "$KIT" && "$KIT/lib/run.sh" last-run)")
 done
-step "Linking ${cores[0]} again"
-"$KIT/lib/setup.sh" "${cores[0]}" > "$KIT/results/setup-$(basename "${cores[0]}").log" 2>&1
+if [ $linked = yes ] && [ "$(readlink "$KIT/core")" != "$(cd "${cores[0]}" && pwd -P)" ]; then
+  step "Linking ${cores[0]} again"
+  "$KIT/lib/setup.sh" "${cores[0]}" > "$KIT/results/setup-$(basename "${cores[0]}").log" 2>&1
+fi
 "$KIT/lib/run.sh" compare "${runs[@]}"

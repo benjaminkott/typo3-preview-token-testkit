@@ -34,6 +34,46 @@ node() { in_ddev node "$@"; }
 npm() { in_ddev npm "$@"; }
 npx() { in_ddev npx "$@"; }
 
+# The state of the tests: a hash over what decides a result: the tests, the fixtures and helpers they use, the
+# Playwright version and the test extension, which builds the mini site. Not over the reporter, the run label or
+# the ways, which only name things. run.json keeps it, so a run fits a core only with the same tests.
+TEST_FILES=(browser/tests browser/support/fixtures.js browser/support/preview.js browser/support/env.js
+  browser/package-lock.json extension)
+tests_hash() {
+  (cd "$KIT" && find "${TEST_FILES[@]}" -type f -not -path '*/node_modules/*' -print0 | sort -z | xargs -0 sha256sum \
+    | sha256sum | cut -c1-12)
+}
+
+# json_field <run folder> <field>: a text field of its run.json
+json_field() {
+  sed -n "s/^  \"$2\": \"\(.*\)\",\$/\1/p" "$1/run.json" 2>/dev/null
+}
+
+# run_key <run folder>: "<core commit> <tests> <arguments>" from its run.json, nothing for a run without results
+# or one that has not finished (progress.json of the reporter)
+run_key() {
+  [ -f "$1/run.json" ] && [ -f "$1/tests.json" ] || return 0
+  grep -q '"finished": false' "$1/progress.json" 2>/dev/null && return 0
+  local field
+  for field in core tests arguments; do
+    json_field "$1" "$field"
+  done | paste -sd' ' -
+}
+
+# find_run <core commit> [arguments of playwright test]: the newest run of this core with the current tests and
+# these arguments, or status 1
+find_run() {
+  local key dir
+  key="$1 $(tests_hash) ${*:2}"
+  for dir in $(ls -d "$KIT"/results/20[0-9][0-9]-* 2>/dev/null | sort -r); do
+    if [ "$(run_key "$dir")" = "$key" ]; then
+      echo "$dir"
+      return 0
+    fi
+  done
+  return 1
+}
+
 # Runs bin/typo3 of the test instance
 typo3() {
   (cd "$KIT" && ddev exec -d /var/www/html/build vendor/bin/typo3 "$@")

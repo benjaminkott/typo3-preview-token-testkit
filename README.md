@@ -86,10 +86,10 @@ The targets of the `Makefile`:
 | Target | What it does |
 |---|---|
 | `make setup CORE=<checkout>` | links the checkout and builds the test instance |
-| `make test` | builds the mini site, then runs all Playwright tests |
+| `make test` | builds the mini site, then runs all Playwright tests; `CORE=<checkout>` links that checkout first |
 | `make playwright` | runs the tests without building the mini site |
 | `make deploy` | only builds the mini site |
-| `make versions CORES="<checkout> …"` | all tests against each checkout, then one comparison |
+| `make versions CORES="<checkout> …"` | one comparison of the checkouts; runs the tests only where `results/` has no fitting run (`RERUN=` forces it) |
 | `make compare RUNS="…"` | puts runs side by side, default the last two |
 | `make report RUNS="…"` | one HTML report of several runs |
 | `make show` | prints the address of `results/` in the browser |
@@ -361,60 +361,77 @@ change of the container network breaks running requests.
 
 ## Look at the results
 
+DDEV serves `results/` on a third host, as long as the project runs:
+**https://results.typo3-preview-token-testkit.ddev.site/** (`make show`
+prints it). Nothing has to be started or generated.
+
+The start page compares the scenarios. A scenario is a state of the
+core: the chain, a part of it, another core, the base. The page reads
+the runs in `results/` when it opens and builds the comparison in the
+browser (`lib/compare/`):
+
+- one card per scenario, named after `core.lock` (Chain, First change
+  …, Chain up to …, Base), with its one run of all tests. A new run of
+  all tests replaces the old one: the page shows it live while it runs,
+  and the old run is removed when it has finished. Runs with `GREP`,
+  `PROJECT` or `ARGS` belong to no scenario and are not shown. A
+  checkbox hides a scenario (`?hide=<commit>` in the address).
+- a running run is shown live: its tests are `queued`, `running` or
+  have their result, and the page loads them again every three seconds.
+  It looks for new runs every 30 seconds, and draws itself again only
+  when something changed, so folded groups stay folded.
+- key figures, the backend ways (below), then the tests by case or by
+  backend way and describe block, one column per scenario. Filters show
+  the differences, the tests that fail somewhere or all, by case, by
+  way and by text. A click on a test shows the error messages side by
+  side, a click on a result opens the test in the HTML report of its
+  run. The page follows the light or dark mode of the system.
+- `/?C=N;O=D` lists the folders of `results/`, newest first.
+
 Each run of `make test` or `make playwright` writes
 `results/<time>/`: `tests.log`, the HTML report in `report/`, the blob
-report in `blob/`, `tests.json` (one entry per test, for `compare`),
-the traces of failed tests in `artifacts/`, and `run.json` with the
-label of the run, the core commit, the checksum of the mini site (if it
-was built in this run) and the arguments. The label comes from
-`core.lock`: `chain cac57fd`, `chain up to 98325 …`, `base 271138e` or
-`core <commit>`; `RUN_LABEL` sets another one.
+report in `blob/`, `tests.json` (one entry per test, written while the
+tests run), `progress.json` (when it was updated and whether it has
+finished), the traces of failed tests in `artifacts/`, and `run.json`
+with the label of the run, the core commit, the state of the tests, the
+checksum of the mini site (if it was built in this run) and the
+arguments. The label comes from `core.lock`: `chain cac57fd`,
+`chain up to 98325 …`, `base 271138e` or `core <commit>`; `RUN_LABEL`
+sets another one. Runs by hand put their HTML report in
+`results/manual/`.
 
 ```bash
-make compare                                            # the last two runs
-make compare RUNS="2026-12-17-111730 2026-12-17-111849 last"
-make report                                             # the last run as one report
-make report RUNS="2026-12-17-111730 2026-12-17-111849"
-make show                                               # prints the address below
+make compare                                            # summary of the last two runs and a link to the page
+make compare RUNS="2026-12-17-162315 2026-12-17-164136 last"
+make report                                             # the last run as one Playwright report
+make report RUNS="2026-12-17-162315 2026-12-17-164136"
+make show                                               # the address of the page
 ```
 
-DDEV serves `results/` on a third host, as long as the project runs:
-**https://results.typo3-preview-token-testkit.ddev.site/** — the runs
-newest first, each with its `report/`, the comparisons, the merged
-reports and `manual/` with the report of the last run by hand. The
-Apache of the web container serves the folder read-only
-(`.ddev/apache/results.conf`, `additional_hostnames` in
-`.ddev/config.yaml`); nothing has to be started.
-
-`results/` cleans itself after each command: it keeps the newest
-comparison and the runs it shows, the newest report, the newest three
-runs (`KEEP_RUNS=<n>` for more) and the setup logs. A failed run can
-take more than 1 GB, because its traces are in `artifacts/`, in the
-blob report and in the HTML report. `CLEAN=no` keeps everything;
-`make clean KEEP="…"` removes all but the named folders at once.
-
-- `compare` prints a summary and writes `results/compare-<time>/`: key
-  figures, a card per run with its result, the backend ways (below),
-  then the tests by case or by backend way and describe block, one
-  column per run. Filters show the differences, the tests that fail
-  somewhere or all, by case, by way and by text. A click on a
-  test shows the error messages of the runs side by side, a click on a
-  result opens the test in the HTML report of its run. The page follows
-  the light or dark mode of the system. `lib/compare-page.html` is its
-  template.
+- `compare` prints the summary in the terminal: the result of each run,
+  the different tests and the counts per backend way, then the address
+  of the page with exactly these runs. Page and summary build the
+  comparison with the same code, `lib/compare/data.js`.
 - `report` merges the blob reports of the runs into one Playwright HTML
   report in `results/report-<time>/`; each test appears once per run,
   marked with the label, and can be filtered by it.
-- `show` prints the address of `results/`. The traces in the reports
-  need http(s); the comparison page also opens as a file.
+
+`results/` cleans itself after each command: it keeps one run per
+scenario (the newest finished run of all tests of each core commit),
+the runs that have not finished, the newest three runs with `GREP`,
+`PROJECT` or `ARGS` (`KEEP_RUNS=<n>` for more), the newest merged
+report, `manual/` and the setup logs. A failed run can take more
+than 1 GB, because its traces are in `artifacts/`, in the blob report
+and in the HTML report. `CLEAN=no` keeps everything;
+`make clean KEEP="…"` removes all but the named folders at once.
 
 ### Backend ways
 
 Each test names the way through the backend by which it reaches a
 preview, in `browser/support/ways.js`: the second argument of `about()`
 for a describe block, of `checks()` for a test that takes another way.
-The comparison page starts with one line per way, with the passed tests
-of each run; a click shows only the tests of that way, and "By backend
+The comparison page shows one line per way, with the passed tests
+of each scenario; a click shows only the tests of that way, and "By backend
 way" groups the list by way. `make compare` also prints the counts per
 way. The HTML report shows the way as an annotation of each test.
 
@@ -502,9 +519,25 @@ git -C ../typo3-core-base checkout <BASE from core.lock>
 make versions CORES="../typo3-core ../typo3-core-base"
 ```
 
-`make versions` links each checkout in turn, builds the mini site, runs
-all tests, links the first checkout again and writes one comparison
-page of all runs. It takes `GREP` and `PROJECT` as well. To see how far
+`make versions` writes one comparison page of all checkouts. For each
+checkout it takes the newest run in `results/` with the same core
+commit, the same tests and the same options (`GREP`, `PROJECT`, `ARGS`);
+only a checkout without such a run is linked, gets the mini site and
+runs all tests. The first checkout is linked again at the end. So after
+a new patch set only the chain runs again:
+
+```bash
+make versions CORES="../typo3-core ../typo3-core-first ../typo3-core-base"
+make versions CORES="…" RERUN="../typo3-core-first"   # run this one again anyway
+make versions CORES="…" RERUN=all                     # run all again
+make test CORE=../typo3-core-first                    # link one checkout and run it alone
+```
+
+"The same tests" is a hash over `browser/tests`, `browser/support`,
+`browser/playwright.config.js`, `browser/package-lock.json` and
+`extension/`, stored as `tests` in `run.json`. After a change there,
+every checkout runs again. `results/` keeps one run of all tests per
+core commit when it cleans itself, so these runs stay. To see how far
 the first change of the chain gets on its own, add a checkout of it:
 
 ```bash
