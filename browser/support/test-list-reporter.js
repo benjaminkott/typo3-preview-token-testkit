@@ -1,4 +1,4 @@
-// Playwright reporter: writes the result of each test to a JSON file, for ./run-tests.sh compare.
+// Playwright reporter: writes the result of each test to a JSON file, for make compare.
 // The id is the one of the HTML report, so the comparison can link to each test there.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { basename, dirname } from 'node:path';

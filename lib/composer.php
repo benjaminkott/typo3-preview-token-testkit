@@ -3,7 +3,7 @@
 /*
  * Writes build/composer.json: a TYPO3 instance whose system extensions come from the linked core checkout
  * (path repositories, symlinked, nothing is written there) and whose other packages have the versions of
- * the composer.lock of that checkout. setup.sh runs it in the DDEV container: php lib/composer.php
+ * the composer.lock of that checkout. make setup runs it in the DDEV container: php lib/composer.php
  *
  * Composer blocks versions with a security advisory when it resolves packages; installing from a lock
  * file, as the core does, does not. The instance takes the versions that the core is tested with, also
@@ -40,7 +40,7 @@ $extension = readJson($kit . '/extension/preview_token_forms/composer.json');
 
 $composer = [
     'name' => 'local/preview-token-testkit-instance',
-    'description' => 'Written by setup.sh, do not change',
+    'description' => 'Written by make setup, do not change',
     'type' => 'project',
     'license' => 'GPL-2.0-or-later',
     'repositories' => [

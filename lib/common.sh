@@ -1,4 +1,4 @@
-# Shared by setup.sh, run-tests.sh and mutation/run.sh.
+# Shared by lib/setup.sh, lib/run.sh and mutation/run.sh, which the Makefile calls.
 #
 # The test instance is the DDEV project of this folder. Its two host names follow from the project name:
 # the backend (also the cookie site) and a second host, which the backend session cookie does not reach.
@@ -28,7 +28,29 @@ deploy() {
     typo3 cache:flush &&
     typo3 extension:setup -q &&
     typo3 preview:minisite "$@" &&
-    typo3 cache:flush
+    typo3 cache:flush &&
+    wait_until_ready
+}
+
+# Before the tests: the instance has to answer as expected, which also builds the caches again. Once, right
+# after a core was linked, a request found build/vendor/typo3/cms-core missing and PHP answered with an error page
+# and status 200. So this waits until the backend shows its login form, the site shows a visible page and hides
+# the hidden one, at most 90 seconds.
+wait_until_ready() {
+  local end=$((SECONDS + 90)) login visible hidden
+  while :; do
+    login=$(curl -sk --max-time 60 "$BACKEND_URL/typo3/" | grep -c t3-login-submit)
+    visible=$(curl -sk --max-time 60 "$TOKEN_SITE_URL/mini/pages/visible" | grep -c "Text of Visible")
+    hidden=$(curl -sk --max-time 60 -o /dev/null -w "%{http_code}" "$TOKEN_SITE_URL/mini/pages/hidden")
+    if [ "$login" -gt 0 ] && [ "$visible" -gt 0 ] && [ "$hidden" = 404 ]; then
+      return 0
+    fi
+    if [ $SECONDS -ge $end ]; then
+      echo "The instance is not ready: login form $login, visible page $visible, hidden page $hidden" >&2
+      return 1
+    fi
+    sleep 2
+  done
 }
 
 # write_site <identifier> <root page> <host>

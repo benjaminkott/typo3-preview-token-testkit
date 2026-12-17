@@ -4,14 +4,15 @@ Tools to check the preview token chain for TYPO3 core
 (Gerrit 97235 and the changes after it, topic `cross-domain-preview`)
 in a real browser:
 
-- `setup.sh` and `run-tests.sh`: connect the kit with a core checkout
-  and run the test suite there.
+- `Makefile`: connects the kit with a core checkout and runs the test
+  suite there; `make` lists the targets.
 - `extension/preview_token_forms`: a test extension. Its command builds
   the same small website twice, with menus, hidden pages, workspace
   changes, content elements, redirects and Extbase forms. Each page shows
   a debug panel.
-- `lib/`: what `setup.sh` and `run-tests.sh` share, the template of the
-  site configuration and the script that writes `build/composer.json`.
+- `lib/`: the scripts behind the targets (`setup.sh`, `run.sh`,
+  `versions.sh`, `common.sh`), the template of the site configuration,
+  the comparison page and the script that writes `build/composer.json`.
 - `browser/`: Playwright tests in three files. They attack the token,
   compare a preview with a token against a preview with the cookie, and
   follow every way to the next page.
@@ -26,8 +27,8 @@ The kit tests the chain. It is not part of it and does not go to Gerrit.
 git clone https://github.com/TYPO3/typo3.git ../typo3-core
 git -C ../typo3-core fetch https://review.typo3.org/Packages/TYPO3.CMS refs/changes/21/98721/7
 git -C ../typo3-core checkout --detach FETCH_HEAD
-./setup.sh ../typo3-core
-./run-tests.sh
+make setup CORE=../typo3-core
+make test
 ```
 
 That is all a user does: check out TYPO3 core, link it, run the suite.
@@ -44,7 +45,7 @@ DDEV project `typo3-preview-token-testkit`, which mounts the checkout
 read-only at the same path as on the host, so the link `core/` also
 works in the container.
 
-`setup.sh <core checkout>`:
+`make setup CORE=<core checkout>`:
 
 1. links the checkout as `core/`,
 2. compares it with `core.lock` and prints the commands to get that
@@ -58,20 +59,37 @@ works in the container.
 6. builds the mini site and installs Playwright.
 
 Then log in at `https://typo3-preview-token-testkit.ddev.site/typo3/` as
-`admin` (administrator) or `editor`, both with the password
-`#Password1`. `bin/typo3 setup` needs an administrator of its own; the
-script removes it again, because the mini site brings these two.
+`admin` (administrator), `editor` or `workspace-editor`, all with the
+password `#Password1`. `bin/typo3 setup` needs an administrator of its
+own; the script removes it again, because the mini site brings its
+users.
 
 Run it again after the checkout changed, or to link another one. `core`,
 `build/` and `results/` are local and ignored by git.
 
-`./run-tests.sh` builds the mini site and runs all Playwright tests. It
-prints one line per run, writes logs and HTML reports to
-`results/<time>/` and exits with 1 if a test failed.
-`./run-tests.sh deploy` only builds the mini site,
-`./run-tests.sh tests` runs the tests without building it again,
-`./run-tests.sh mutation` checks that the tests cover each guard,
-`./run-tests.sh compare` and `report` put runs side by side.
+The targets of the `Makefile`:
+
+| Target | What it does |
+|---|---|
+| `make setup CORE=<checkout>` | links the checkout and builds the test instance |
+| `make test` | builds the mini site, then runs all Playwright tests |
+| `make playwright` | runs the tests without building the mini site |
+| `make deploy` | only builds the mini site |
+| `make versions CORES="<checkout> …"` | all tests against each checkout, then one comparison |
+| `make compare RUNS="…"` | puts runs side by side, default the last two |
+| `make report RUNS="…"` | one HTML report of several runs |
+| `make show PORT=…` | serves `results/` on `127.0.0.1`, default port 9400 |
+| `make mutation N=…` | checks that the tests cover each guard |
+
+`make test` and `make playwright` take `GREP=<text>` (only tests whose
+title matches), `PROJECT=guards|admin-live|editor-workspace`,
+`ARGS=<more options of playwright test>` and `WORKERS=<n>`. A run
+prints one line, writes logs and HTML reports to `results/<time>/` and
+fails if a test failed. Before the tests, the mini site build waits
+until the instance answers as expected: the login form, a visible page,
+404 for the hidden page. Once, right after a core was linked, a request
+found `build/vendor/typo3/cms-core` missing and got a PHP error page
+with status 200; the cause is not known.
 
 To remove the test instance: `ddev delete --omit-snapshot --yes` in this
 folder, then `rm -rf build`.
@@ -80,7 +98,7 @@ folder, then `rm -rf build`.
 
 `core.lock` names the state of TYPO3 core that the kit was tested with:
 the base commit on `main` and the ten changes of the chain with patch
-set and commit. `setup.sh` compares the checkout with it and warns if
+set and commit. `make setup` compares the checkout with it and warns if
 it differs.
 
 The mutation scripts look for exact lines of this code. After a new
@@ -95,7 +113,7 @@ patch set, update `core.lock` and the mutations that report
 
 ## Build the website
 
-`./run-tests.sh` and `./run-tests.sh deploy` build it: they write the
+`make test` and `make deploy` build it: they write the
 two site configurations `mini-token` and `mini-cookie` to
 `build/config/sites/` and runs `bin/typo3 preview:minisite`.
 
@@ -247,13 +265,12 @@ choice is stored with the user: after a run, workspace-editor is in
 workspace 9200. The project names start with the label of the run, for example
 `chain 24fc314 · guards`.
 
-`./run-tests.sh tests` runs all projects in one `playwright test`.
-Arguments go to `playwright test`:
+`make playwright` runs all projects in one `playwright test`:
 
 ```bash
-./run-tests.sh tests --grep "The token itself"
-./run-tests.sh tests --project "*editor-workspace"
-./run-tests.sh tests --grep "#redirect" --headed
+make playwright GREP="The token itself"
+make playwright PROJECT=editor-workspace
+make playwright GREP="#redirect" ARGS=--headed WORKERS=1
 ```
 
 Or directly, for example from an editor with the Playwright extension:
@@ -272,7 +289,7 @@ npx playwright show-report
 | `TOKEN_SITE_URL` | Address of the second host, without a path |
 | `MINI_PASSWORD` | Default `#Password1` |
 | `RUN_LABEL` | Name of the run instead of the one from `core.lock` |
-| `REPORT_DIR` | Folder for the reports; `run-tests.sh` sets `results/<time>` |
+| `REPORT_DIR` | Folder for the reports; `make` sets `results/<time>` |
 | `WORKERS` | Number of tests at the same time, default 3 |
 
 Three workers run the files and projects at the same time (`WORKERS`
@@ -289,7 +306,7 @@ change of the container network breaks running requests.
 
 ## Look at the results
 
-Each run of `./run-tests.sh` or `./run-tests.sh tests` writes
+Each run of `make test` or `make playwright` writes
 `results/<time>/`: `tests.log`, the HTML report in `report/`, the blob
 report in `blob/`, `tests.json` (one entry per test, for `compare`),
 the traces of failed tests in `artifacts/`, and `run.json` with the
@@ -299,11 +316,11 @@ was built in this run) and the arguments. The label comes from
 `core <commit>`; `RUN_LABEL` sets another one.
 
 ```bash
-./run-tests.sh compare                      # the last two runs
-./run-tests.sh compare 2026-12-17-111730 2026-12-17-111849 last
-./run-tests.sh report                       # the last run as one report
-./run-tests.sh report 2026-12-17-111730 2026-12-17-111849
-./run-tests.sh show                         # http://127.0.0.1:9400/
+make compare                                            # the last two runs
+make compare RUNS="2026-12-17-111730 2026-12-17-111849 last"
+make report                                             # the last run as one report
+make report RUNS="2026-12-17-111730 2026-12-17-111849"
+make show                                               # http://127.0.0.1:9400/
 ```
 
 - `compare` prints a summary and writes `results/compare-<time>/`: key
@@ -321,7 +338,8 @@ was built in this run) and the arguments. The label comes from
   need http; the comparison page also opens as a file.
 
 For the counter-test, run the tests once with the chain and once
-without it, then `./run-tests.sh compare`.
+without it, then `make compare`, or all at once with `make versions`
+(see the counter-test below).
 
 ### Known differences that are no errors
 
@@ -350,10 +368,10 @@ belong to it. `mutation/mutate.mjs` changes the code, runs these tests,
 and restores the file. A guard is covered if a test fails.
 
 ```bash
-./run-tests.sh mutation                               # 2 copies of core/, PHP then TypeScript
-./run-tests.sh mutation 4                             # 4 copies, faster with enough memory
-MUTATION_FILTER=redirect ./run-tests.sh mutation 1    # only mutations with "redirect" in the name
-MUTATION_FILTER="token lives longer,sandbox" ./run-tests.sh mutation 1   # several texts
+make mutation                                          # 2 copies of core/, PHP then TypeScript
+make mutation N=4                                      # 4 copies, faster with enough memory
+make mutation N=1 MUTATION_FILTER=redirect             # only mutations with "redirect" in the name
+make mutation N=1 MUTATION_FILTER="token lives longer,sandbox"   # several texts
 ```
 
 `mutation/run.sh` does the work. It copies `core/` without `.git` to
@@ -388,11 +406,18 @@ the chain is based on:
 ```bash
 git clone https://github.com/TYPO3/typo3.git ../typo3-core-base
 git -C ../typo3-core-base checkout <BASE from core.lock>
-./setup.sh ../typo3-core-base     # warns that the checkout is not the TIP
-./run-tests.sh tests
-./setup.sh ../typo3-core          # link the core with the chain again
-./run-tests.sh tests
-./run-tests.sh compare            # base against chain, test by test
+make versions CORES="../typo3-core ../typo3-core-base"
+```
+
+`make versions` links each checkout in turn, builds the mini site, runs
+all tests, links the first checkout again and writes one comparison
+page of all runs. It takes `GREP` and `PROJECT` as well. To see how far
+the first change of the chain gets on its own, add a checkout of it:
+
+```bash
+git clone ../typo3-core ../typo3-core-first
+git -C ../typo3-core-first checkout <commit of 97235 from core.lock>
+make versions CORES="../typo3-core ../typo3-core-first ../typo3-core-base"
 ```
 
 The mini site is built the same way, as it does not use classes of the
@@ -418,12 +443,12 @@ each failed test restarts the worker and waits for its time limits.
 
 ## Results with the chain of 17 December 2026
 
-With the state of `core.lock`, in the instance of `setup.sh`, built from
+With the state of `core.lock`, in the instance of `make setup`, built from
 a fresh clone of the core:
 
 - mini site: checksum `81e2e7e4bd9255de` (272 records), with the users
   `admin`, `editor` and `workspace-editor`.
-- Playwright, all 279 tests in one `./run-tests.sh tests` with three
+- Playwright, all 279 tests in one `make playwright` with three
   workers: 279 passed (3.8 minutes).
   - guards: 147 of 147 passed.
   - backend buttons: 9 of 9, live as `admin` and in the workspace as

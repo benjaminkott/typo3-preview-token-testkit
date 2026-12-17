@@ -1,0 +1,52 @@
+# Test kit for the preview token chain. "make" or "make help" lists the targets.
+#
+# Options, given on the command line, e.g. make test GREP="Read-only" PROJECT=guards:
+#   CORE      core checkout for make setup
+#   CORES     core checkouts for make versions, the first one is linked at the end
+#   GREP      only tests whose title matches
+#   PROJECT   only one project: guards, admin-live or editor-workspace
+#   ARGS      more options for "playwright test", e.g. ARGS=--headed
+#   WORKERS   tests at the same time, default 3
+#   RUNS      runs for make compare and make report: folders in results/ or "last"
+#   N         copies for make mutation, default 2
+#   PORT      port for make show, default 9400
+
+SHELL := /bin/bash
+.DEFAULT_GOAL := help
+.PHONY: help setup deploy test playwright versions compare report show mutation
+
+N ?= 2
+PORT ?= 9400
+PLAYWRIGHT_ARGS = $(if $(GREP),--grep "$(GREP)") $(if $(PROJECT),--project "*$(PROJECT)") $(ARGS)
+
+help: ## List the targets
+	@sed -n 's/^\([a-z-]*\):.*## \(.*\)/  make \1\t\2/p' $(MAKEFILE_LIST) | expand -t 22
+	@echo
+	@sed -n '3,13p' $(MAKEFILE_LIST) | sed 's/^# \{0,1\}/  /'
+
+setup: ## Link the core checkout CORE and build the test instance
+	@lib/setup.sh "$(CORE)"
+
+deploy: ## Build the mini site again
+	@lib/run.sh deploy
+
+test: ## Build the mini site, then run the Playwright tests
+	@lib/run.sh all $(PLAYWRIGHT_ARGS)
+
+playwright: ## Run the Playwright tests without building the mini site
+	@lib/run.sh tests $(PLAYWRIGHT_ARGS)
+
+versions: ## Run all tests against each of CORES and compare the runs
+	@lib/versions.sh $(CORES) -- $(PLAYWRIGHT_ARGS)
+
+compare: ## Compare RUNS test by test, default the last two runs
+	@lib/run.sh compare $(RUNS)
+
+report: ## One Playwright HTML report of RUNS, default the last run
+	@lib/run.sh report $(RUNS)
+
+show: ## Serve results/ on http://127.0.0.1:PORT/
+	@lib/run.sh show $(PORT)
+
+mutation: ## Remove each guard in N copies of the core and check that a test fails (slow)
+	@lib/run.sh mutation $(N)

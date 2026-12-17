@@ -1,27 +1,19 @@
 #!/bin/bash
-# Runs the test suite against the test instance of setup.sh:
+# The commands behind the targets of the Makefile; see "make help".
 #
-#   ./run-tests.sh                   build the mini site, then all Playwright tests
-#   ./run-tests.sh deploy            only build the mini site
-#   ./run-tests.sh tests [args]      only the Playwright tests; args go to "playwright test",
-#                                    e.g. --grep "Read-only", --project "*guards" or --headed
-#   ./run-tests.sh mutation [n]      remove each guard in n copies of core/ and run the PHP and JS tests (slow)
-#
-#   ./run-tests.sh compare [run ...] compare runs test by test, default the last two
-#   ./run-tests.sh report [run ...]  one Playwright HTML report of several runs, default the last one
-#   ./run-tests.sh show [port]       serve results/ on http://127.0.0.1:9400/ for the pages and reports
+#   lib/run.sh all | deploy | tests [args] | mutation [n] | compare [run ...] | report [run ...] | show [port]
 #
 # Each run goes to results/<time>/ with logs, HTML reports and run.json. A run is named by its folder or
 # "last". RUN_LABEL names the run in the reports, default from core.lock, e.g. "chain 24fc314".
 # The exit code is 1 if a test failed.
 set -e
-. "$(dirname "$0")/lib/common.sh"
+. "$(dirname "$0")/common.sh"
 . "$KIT/core.lock"
 failed=0
 
 new_results() {
   if [ ! -L "$KIT/core" ]; then
-    echo "Run ./setup.sh <core checkout> first."
+    echo "Link a core first: make setup CORE=<core checkout>"
     exit 2
   fi
   RESULTS=$KIT/results/$(date +%Y-%m-%d-%H%M%S)
@@ -63,7 +55,7 @@ run_deploy() {
 }
 
 # All Playwright tests in one run: the projects guards, admin-live and editor-workspace of
-# browser/playwright.config.js, one after the other. Each project logs its users in and puts them
+# browser/playwright.config.js, in three workers. Each project logs its users in and puts them
 # into its workspace itself. Log, HTML report, results.json and blob report go to results/<time>/.
 run_tests() {
   LABEL=$(node "$KIT/browser/support/run-label.js")
@@ -93,7 +85,7 @@ run_compare() {
     runs+=("$(run_dir "$run")")
   done
   node "$KIT/lib/compare-runs.mjs" "$KIT/results/compare-$(date +%Y-%m-%d-%H%M%S)" "${runs[@]}"
-  echo "Show it: ./run-tests.sh show"
+  echo "Show it: make show"
 }
 
 # report [run ...]: merges the blob reports of the runs into one Playwright HTML report
@@ -111,18 +103,19 @@ run_report() {
     npx playwright merge-reports --reporter html "$blobs" > /dev/null)
   rm -rf "$blobs"
   echo "Report: $out"
-  echo "Show it: ./run-tests.sh show"
+  echo "Show it: make show"
 }
 
 case "${1:-all}" in
-  all) new_results; run_deploy; run_tests ;;
+  all) shift; new_results; run_deploy; run_tests "$@" ;;
   deploy) new_results; run_deploy ;;
   tests) shift; new_results; run_tests "$@" ;;
   mutation) new_results; "$KIT/mutation/run.sh" "${2:-2}" "$RESULTS" || failed=1 ;;
   compare) shift; run_compare "$@"; exit 0 ;;
   report) shift; run_report "$@"; exit 0 ;;
+  last-run) run_dir last; exit 0 ;;
   show) mkdir -p "$KIT/results"; exec node "$KIT/lib/serve.mjs" "$KIT/results" "${2:-9400}" ;;
-  *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
 echo "Logs: $RESULTS"
 exit $failed

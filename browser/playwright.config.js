@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 import { runLabel } from './support/run-label.js';
 
-// Folder for the test list and the blob report of run-tests.sh; without it, only the HTML report in playwright-report/
+// Folder for the test list and the blob report of make test; without it, only the HTML report in playwright-report/
 const reportDir = process.env.REPORT_DIR;
 // Names the run in the reports, e.g. "chain 24fc314 · guards"
 const label = runLabel();
@@ -11,14 +11,14 @@ export default defineConfig({
   testDir: 'tests',
   // The tests of a file run one after the other. Files and projects run at the same time: each project has its
   // own user or the same workspace, as the backend stores the workspace with the user. WORKERS=1 runs one at a time.
-  workers: Number(process.env.WORKERS ?? 3),
+  workers: Number(process.env.WORKERS || 3),
   fullyParallel: false,
   retries: 0,
   timeout: 60_000,
   reporter: [
     ['list'],
     ['html', { open: 'never', outputFolder: reportDir ? `${reportDir}/report` : 'playwright-report' }],
-    // For ./run-tests.sh compare and ./run-tests.sh report
+    // For make compare and make report
     ...(reportDir ? [
       ['./support/test-list-reporter.js', { outputFile: `${reportDir}/tests.json` }],
       ['blob', { outputDir: `${reportDir}/blob` }],

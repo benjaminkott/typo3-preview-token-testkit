@@ -70,7 +70,8 @@ async function openHiddenPage(page) {
 
 test.describe('The token itself', about('A visitor requests the hidden page /mini/pages/hidden of the token site, with the request headers of a frame, with and without an address that has a token from the backend.'), () => {
   test('no token: hidden page stays hidden', checks('Without a token, a visitor gets 404 for the hidden page.'), async ({ visitor }) => {
-    expect((await visit(visitor, hidden)).status).toBe(404);
+    const answer = await visit(visitor, hidden);
+    expect(answer.status, `answer: ${answer.text.match(/<title>([^<]*)/)?.[1] ?? answer.text.slice(0, 80)}`).toBe(404);
   });
 
   test('valid token in the frame shows the page', checks('The backend issues a token for the hidden page to the editor. A visitor requests the address with it as a frame and gets the page: 200 and its text.'), async ({ editor, visitor }) => {

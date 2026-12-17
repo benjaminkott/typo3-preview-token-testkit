@@ -1,16 +1,16 @@
 #!/bin/bash
-# Links a TYPO3 core checkout and builds the test instance from it:
+# Links a TYPO3 core checkout and builds the test instance from it. Called by make:
 #
-#   ./setup.sh ../typo3-core
+#   make setup CORE=../typo3-core
 #
 # The checkout only provides the code. Nothing is written there: DDEV mounts it read-only, and the
 # instance lives in build/. Run the script again after the checkout changed.
 set -eo pipefail
-. "$(dirname "$0")/lib/common.sh"
+. "$(dirname "$0")/common.sh"
 . "$KIT/core.lock"
 
 if [ -z "$1" ]; then
-  sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'
+  echo "Name the core checkout: make setup CORE=../typo3-core"
   exit 2
 fi
 CORE=$(cd "$1" && pwd -P)
@@ -35,11 +35,11 @@ fi
 #    so the link core/ works in the container too
 PHP=$(sed -n 's/^PHP_VERSION="\([0-9.]*\)".*/\1/p' "$CORE/Build/Scripts/runTests.sh" | head -1)
 cat > "$KIT/.ddev/config.core.yaml" <<YAML
-# Written by setup.sh
+# Written by make setup
 php_version: "$PHP"
 YAML
 cat > "$KIT/.ddev/docker-compose.core.yaml" <<YAML
-# Written by setup.sh
+# Written by make setup
 services:
   web:
     volumes:
@@ -74,7 +74,7 @@ if [ ! -f "$KIT/build/config/system/settings.php" ]; then
   cat > "$KIT/build/config/system/additional.php" <<PHP
 <?php
 
-// Written by setup.sh
+// Written by make setup
 
 declare(strict_types=1);
 
@@ -90,5 +90,5 @@ deploy | grep -E 'Checksum|Warning'
 step "Installing Playwright"
 (cd "$KIT/browser" && npm install --no-audit --no-fund --silent && npx --yes playwright install chromium > /dev/null 2>&1)
 
-echo "Done. Backend: $BACKEND_URL/typo3/, user admin or editor, password #Password1"
-echo "Next: ./run-tests.sh"
+echo "Done. Backend: $BACKEND_URL/typo3/, user admin, editor or workspace-editor, password #Password1"
+echo "Next: make test"
