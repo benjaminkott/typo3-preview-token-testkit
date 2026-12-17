@@ -114,8 +114,8 @@ data of both and compare them:
 deploy --checksum-data=var/checksum.json               # writes build/var/checksum.json
 ```
 
-With the chain of `core.lock`, the checksum is `f867d5ae70aec0b7`
-(248 records).
+With the chain of `core.lock`, the checksum is `ee8f87b62da06806`
+(268 records).
 
 ### What the command creates
 
@@ -125,6 +125,7 @@ With the chain of `core.lock`, the checksum is `f867d5ae70aec0b7`
 | Users | `admin` (administrator) and `editor` (editor with the group "Mini site editors"), both with the password `#Password1` |
 | Workspace | "Mini site" (9200) with changes on pages and content elements |
 | Frontend group | "Mini site visitors" (9200), for pages and elements with access restrictions |
+| Frontend users | `member` with the password `#Password1` and the group "Mini site visitors", in the storage folder of each page tree, for the login with felogin |
 | Redirects | `/mini/redirect-to-hidden` (absolute address of a hidden page) and `/mini/redirect-to-visible` (`t3://page`) on each host |
 | Files | `preview-mini-site.png` and `preview-guard.txt` in the default storage |
 
@@ -143,9 +144,16 @@ The pages, below `/mini/`:
   cropped image, and changes to elements in the workspace, also on a
   hidden page.
 - **Interaction**: links, a shortcut, redirects, script navigations, back
-  and reload (page 52), GET and POST forms with Extbase (page 54), a page
-  that tries 15 ways to write (page 56), and a hidden page that
-  `editor` may not see (page 57).
+  and reload, a link to another website (page 52), GET and POST forms
+  with Extbase, a POST form into a new tab and one to the other host,
+  and a form of the form framework with two steps and a summary (page
+  54), a page that tries 15 ways to write (page 56), and a hidden page
+  that `editor` may not see (page 57).
+- **Extensions**: a hidden page with the login of felogin (page 71), a
+  visible page whose words go into the search index (page 72) and a
+  hidden page with indexed_search (page 73). The mini site enables
+  `config.index_enable` and removes the index entries of its pages when
+  it is built again.
 - **Languages**: a translated page, a hidden translation and a hidden
   page with a translation.
 
@@ -177,8 +185,21 @@ The tests use the Playwright test runner (`@playwright/test`):
   windows, a foreign website that frames the preview, the "View" link,
   15 attempts to write with a token (and with the cookie as a control),
   and the end of the session, which waits until a token has expired.
-- `browser/tests/interaction.spec.js`, 18 tests: 14 ways to the next
-  page and 4 forms in the frame of the Preview module.
+- `browser/tests/interaction.spec.js`, 27 tests in the frame of the
+  Preview module: 16 ways to the next page, among them a link to another
+  website (the backend answers with no address, and its CSP does not
+  let the frame load the website), 8 forms (Extbase, a new tab, another
+  host, the form framework), the login and logout with felogin, also
+  after a reload, and indexed_search: the visible page is found, the
+  hidden page that was just previewed is not in the index.
+- `browser/tests/backend-buttons.spec.js`, 9 tests: the "View" buttons
+  of the backend open a hidden page with a token: page module, list
+  module (page, content element, context menu), page tree context menu,
+  edit form. Live, the window is `/typo3/preview`, and a visible page
+  opens directly without a token. In the workspace each button opens
+  `/typo3/workspace/preview-control` with a frame with token and a live
+  frame without one; the workspace preview gets only the page id, so an
+  element has no `#c<uid>` anchor there.
 - `browser/tests/compare.spec.js`, 30 tests: each page with a token and
   with the cookie; what the debug panel and the page show has to be the
   same. Values that differ by design are left out, for example how the
@@ -188,13 +209,13 @@ The tests use the Playwright test runner (`@playwright/test`):
   Preview module, the label of a run and the reporter for `compare`.
 
 `browser/playwright.config.js` runs them in three projects, one after
-the other, 182 tests in all:
+the other, 218 tests in all:
 
 | Project | Users and workspace | Tests |
 |---|---|---|
 | `guards` | editor, and admin for "Read-only", live | `guards.spec.js` |
-| `admin-live` | admin, live | `interaction.spec.js`, `compare.spec.js` |
-| `editor-workspace` | editor, workspace 9200 | `interaction.spec.js`, `compare.spec.js` |
+| `admin-live` | admin, live | `backend-buttons.spec.js`, `interaction.spec.js`, `compare.spec.js` |
+| `editor-workspace` | editor, workspace 9200 | `backend-buttons.spec.js`, `interaction.spec.js`, `compare.spec.js` |
 
 Each project logs its users in and switches them into its workspace
 through the workspace selector of the backend (AJAX route
@@ -361,6 +382,11 @@ chain. Seen on 17 December 2026 with the base of `core.lock`:
 - interaction and compare, a selection: `#link` and `form #post` fail
   with `the module shows "Page Not Found"`, the hidden page 12 differs
   between token and cookie, the visible root page 0 is equal.
+- backend buttons and the new interaction tests, live as `admin`: 16
+  failed, 2 passed. The two that pass need no token: a visible page,
+  which opens directly, and a hidden page on the host of the backend,
+  which uses the cookie. The interaction tests fail because the module
+  cannot show the hidden page.
 
 The full counter-test takes longer than a run with the chain, because
 each failed test restarts the worker and waits for its time limits.
@@ -370,14 +396,16 @@ each failed test restarts the worker and waits for its time limits.
 With the state of `core.lock`, in the instance of `setup.sh`, built from
 a fresh clone of the core:
 
-- mini site: checksum `f867d5ae70aec0b7` (248 records), with the users
+- mini site: checksum `ee8f87b62da06806` (268 records), with the users
   `admin` and `editor`.
 - The numbers below were measured with the earlier probe scripts, with
   the same checks, before the users were renamed to `admin` and
   `editor` and before the checks became Playwright tests. The Playwright
   tests have only run in parts so far, and passed: 66 of the 86 guards
   tests (not run: "End of the session" and 18 of the address and origin
-  tests), and 12 interaction and compare tests in the two cases.
+  tests), and 12 interaction and compare tests in the two cases. The
+  backend buttons (9) and the 9 interaction tests added with the form
+  framework, felogin and indexed_search passed in both cases.
 - guards: 86 of 86 checks passed.
 - interaction: 18 of 18 passed, live as `admin` and in the workspace
   as `editor`.

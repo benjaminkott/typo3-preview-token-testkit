@@ -1,0 +1,7 @@
+name: bk2k/preview-token-forms
+label: 'Forms of the preview mini site'
+priority: 200
+
+persistenceManager:
+  allowedExtensionPaths:
+    9200: 'EXT:preview_token_forms/Resources/Private/Forms/'

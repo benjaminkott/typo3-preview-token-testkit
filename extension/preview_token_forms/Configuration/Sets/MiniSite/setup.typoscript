@@ -31,3 +31,6 @@ page.10 {
 # The panel must never come from the page cache
 page.20 = USER_INT
 page.20.userFunc = Bk2k\PreviewTokenForms\Debug\DebugPanel->render
+
+# Pages that a visitor sees go into the search index
+config.index_enable = 1

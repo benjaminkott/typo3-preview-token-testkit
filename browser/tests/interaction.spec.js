@@ -2,12 +2,18 @@
 // The user and the workspace come from the project in playwright.config.js.
 // A failing test lists the last requests of the page.
 import { expect, test } from '../support/fixtures.js';
-import { hideToken, openPreviewModule, previewFrame, withTimeLimit } from '../support/preview.js';
+import { password, site } from '../support/env.js';
+import { hideToken, openPreviewModule, previewFrame, TOKEN_PARAMETER, withTimeLimit } from '../support/preview.js';
 
 const NAVIGATION_PAGE = 9252;
 const NAVIGATION = 'Navigation hidden page';
 const FORMS_PAGE = 9254;
 const FORMS = 'Forms hidden page';
+const LOGIN_PAGE = 9271;
+const LOGIN = 'Login hidden page';
+const SEARCH_PAGE = 9273;
+const SEARCH = 'Search hidden page';
+const FRONTEND_USER = 'member';
 // Links and scripts of the navigation page that lead to the page "Hidden"
 const WAYS_TO_HIDDEN = ['link', 'link-anchor', 'shortcut', 'redirect-record', 'link-top', 'script', 'script-replace', 'script-form'];
 // Characters that have to survive the encoding of a form
@@ -47,6 +53,7 @@ function readState(frame) {
   return withTimeLimit(frame.evaluate(() => ({
     heading: document.querySelector('h1')?.innerText ?? document.body.innerText.slice(0, 80),
     authenticatedBy: JSON.parse(document.querySelector('#debug')?.textContent ?? 'null')?.preview['authenticated by'] ?? '-',
+    frontendUser: JSON.parse(document.querySelector('#debug')?.textContent ?? 'null')?.['frontend user'].name ?? '-',
     workspace: document.querySelector('#ws')?.innerText ?? '-',
     url: location.href,
     results: [...document.querySelectorAll('.result,.error')].map((element) => element.innerText).join(' / '),
@@ -67,7 +74,7 @@ async function waitForState(wanted) {
 }
 
 const describe = (state) => (state
-  ? `"${state.heading}" by ${state.authenticatedBy}, workspace ${state.workspace}${state.results ? `, ${state.results}` : ''}`
+  ? `"${state.heading}" by ${state.authenticatedBy}, workspace ${state.workspace}, frontend user ${state.frontendUser}${state.results ? `, ${state.results}` : ''}`
   : 'nothing');
 
 /** The frame shows the page `heading` with a token, in the workspace of the user. */
@@ -90,6 +97,16 @@ async function openModule(pageId, heading) {
 }
 
 const click = (selector) => previewFrame(page).click(selector);
+
+/** Records the documents that the browser requests from now on, in every tab and frame. */
+function recordDocuments(context) {
+  const requests = [];
+  const listener = (request) => request.isNavigationRequest() && requests.push(request);
+  context.on('request', listener);
+  return { requests, stop: () => context.off('request', listener) };
+}
+
+const carriesToken = (request) => `${request.url()} ${request.postData() ?? ''}`.includes(TOKEN_PARAMETER);
 
 test.describe('Navigation', () => {
   test.beforeEach(() => openModule(NAVIGATION_PAGE, NAVIGATION));
@@ -152,6 +169,34 @@ test.describe('Navigation', () => {
     expect(state?.authenticatedBy, describe(state)).not.toBe('token');
     expect(page.url()).toContain('/typo3/');
   });
+
+  // The CSP of the backend (frame-src) does not let the frame load another website, so usually no request leaves
+  test('#external: another website gets no token', async ({ backendUser }) => {
+    const sent = [];
+    await backendUser.context.route('https://example.com/**', async (route) => {
+      const headers = await route.request().allHeaders();
+      sent.push(`${route.request().url()} referer ${headers.referer ?? '-'}`);
+      await route.fulfill({ contentType: 'text/html', body: '<h1>Another website</h1>' });
+    });
+    try {
+      const answer = page.waitForResponse((response) => /preview\/token/.test(response.url())
+        && (response.request().postData() ?? '').includes('https://example.com/'));
+      await click('#external');
+      expect(await (await answer).json()).toEqual({ address: null });
+      await page.waitForTimeout(1500);
+      expect(sent.filter((line) => line.includes(TOKEN_PARAMETER)).map(hideToken)).toEqual([]);
+      expect(page.url()).toContain('/typo3/');
+    } finally {
+      await backendUser.context.unroute('https://example.com/**');
+    }
+  });
+
+  test('#back after #other-navigation', async () => {
+    await click('#other-navigation');
+    await expectShownWithToken('Navigation visible page');
+    await click('#back');
+    await expectShownWithToken(NAVIGATION);
+  });
 });
 
 test.describe('Forms', () => {
@@ -178,4 +223,119 @@ test.describe('Forms', () => {
       expect(state && answered(state), describe(state)).toBe(true);
     });
   }
+
+  test('form #post-blank: a new tab is no preview', async ({ backendUser }) => {
+    const documents = recordDocuments(backendUser.context);
+    const [tab] = await Promise.all([
+      backendUser.context.waitForEvent('page', { timeout: 6000 }),
+      previewFrame(page).locator('#post-blank input[type=submit]').click(),
+    ]);
+    try {
+      await tab.waitForLoadState();
+      await tab.waitForTimeout(500);
+      const state = await readState(tab.mainFrame());
+      expect(state?.authenticatedBy, describe(state)).not.toBe('token');
+      const sent = documents.requests.filter((request) => request.frame().page() === tab);
+      expect(sent.map((request) => request.method())).toContain('POST');
+      expect(sent.filter(carriesToken).map((request) => hideToken(request.url()))).toEqual([]);
+    } finally {
+      documents.stop();
+      await tab.close();
+    }
+  });
+
+  test('form #post-other-host: the other host gets no token, the backend stays open', async ({ backendUser }) => {
+    const documents = recordDocuments(backendUser.context);
+    try {
+      await previewFrame(page).locator('#post-other-host input[type=submit]').click();
+      await page.waitForTimeout(3000);
+      const sent = documents.requests.filter((request) => request.method() === 'POST');
+      expect(sent.map((request) => hideToken(request.url()))).toEqual([expect.stringContaining('/pages/hidden')]);
+      expect(sent.filter(carriesToken).map((request) => hideToken(request.url()))).toEqual([]);
+      const frame = previewFrame(page);
+      const state = frame ? await readState(frame) : null;
+      expect(state?.authenticatedBy, describe(state)).not.toBe('token');
+      expect(page.url()).toContain('/typo3/');
+    } finally {
+      documents.stop();
+    }
+  });
+
+  test('Form framework: two steps, the summary and the confirmation', async () => {
+    const form = () => previewFrame(page).locator('form[id^="two-steps"]');
+    await form().locator('input[name$="[name]"]').fill(NAME);
+    await form().getByRole('button', { name: /next/i }).click();
+    await expect(form().locator('textarea[name$="[message]"]')).toBeVisible();
+    await expectShownWithToken(FORMS);
+    await form().locator('textarea[name$="[message]"]').fill(MESSAGE);
+    await form().getByRole('button', { name: /next/i }).click();
+    await expect(form()).toContainText(NAME);
+    await expect(form()).toContainText(MESSAGE);
+    await expectShownWithToken(FORMS);
+    await form().getByRole('button', { name: /submit/i }).click();
+    await expect(previewFrame(page).locator('body')).toContainText('FORM FRAMEWORK: sent');
+    await expectShownWithToken(FORMS);
+  });
+
+  test('Form framework: a missing name keeps the first step', async () => {
+    const form = () => previewFrame(page).locator('form[id^="two-steps"]');
+    await form().getByRole('button', { name: /next/i }).click();
+    await page.waitForTimeout(800);
+    await expect(form().locator('input[name$="[name]"]')).toBeVisible();
+    await expectShownWithToken(FORMS);
+  });
+});
+
+test.describe('Login', () => {
+  test.beforeEach(() => openModule(LOGIN_PAGE, LOGIN));
+  // The session of the frontend user must not reach the other tests
+  test.afterEach(({ backendUser }) => backendUser.context.clearCookies({ name: 'fe_typo_user' }));
+
+  test('felogin: log in, reload and log out', async () => {
+    const loggedIn = (state) => shownWithToken(LOGIN)(state) && state.frontendUser === FRONTEND_USER;
+    const loggedOut = (state) => shownWithToken(LOGIN)(state) && state.frontendUser === '-';
+    const frame = previewFrame(page);
+    await frame.locator('input[name="user"]').fill(FRONTEND_USER);
+    await frame.locator('input[name="pass"]').fill(password);
+    await frame.locator('form:has(input[name="user"]) [type=submit]').click();
+    let state = await waitForState(loggedIn);
+    expect(state && loggedIn(state), `after the login: ${describe(state)}`).toBe(true);
+
+    await previewFrame(page).evaluate(() => location.reload());
+    await page.waitForTimeout(800);
+    state = await waitForState(loggedIn);
+    expect(state && loggedIn(state), `after a reload: ${describe(state)}`).toBe(true);
+
+    await previewFrame(page).locator('form:has(input[name="logintype"][value="logout"]) [type=submit]').click();
+    state = await waitForState(loggedOut);
+    expect(state && loggedOut(state), `after the logout: ${describe(state)}`).toBe(true);
+  });
+});
+
+test.describe('Search', () => {
+  // A visitor puts the visible page into the search index
+  test.beforeAll(async ({ visitor }) => {
+    const tab = await visitor.newPage();
+    await tab.goto(`${site}/mini/extensions/search-visible-page`);
+    await tab.close();
+  });
+  test.beforeEach(() => openModule(SEARCH_PAGE, SEARCH));
+
+  /** Searches in the preview frame and returns the titles of the results. */
+  async function search(word) {
+    const frame = previewFrame(page);
+    await frame.locator('.tx-indexedsearch-searchbox-sword').fill(word);
+    await frame.locator('.tx-indexedsearch-searchbox-button').click();
+    await expect(previewFrame(page).locator('.tx-indexedsearch-res, .tx-indexedsearch-info-noresult').first()).toBeVisible();
+    await expectShownWithToken(SEARCH);
+    return previewFrame(page).locator('.tx-indexedsearch-title').allInnerTexts();
+  }
+
+  test('indexed_search finds the visible page', async () => {
+    expect(await search('aquamarine')).toEqual(['Search visible page']);
+  });
+
+  test('indexed_search: the preview of a hidden page does not put it into the index', async () => {
+    expect(await search('tangerine')).toEqual([]);
+  });
 });

@@ -9,6 +9,7 @@
 <li><a href="{redirectVisible}" id="redirect-visible">Redirect record to the page Visible</a></li>
 <li><f:link.page pageUid="{hidden}" target="_top" id="link-top">Link with target _top</f:link.page></li>
 <li><f:link.page pageUid="{hidden}" target="_blank" id="link-blank">Link in a new tab</f:link.page></li>
+<li><f:link.page pageUid="{otherNavigation}" id="other-navigation">The other navigation page</f:link.page></li>
 <li><a href="{otherHost}" id="other-host">Hidden page on the other host</a></li>
 <li><a href="https://example.com/" id="external">Another website</a></li>
 <li><button type="button" id="script" data-href="{f:uri.page(pageUid: hidden)}" onclick="location.assign(this.dataset.href)">Script: location.assign()</button></li>

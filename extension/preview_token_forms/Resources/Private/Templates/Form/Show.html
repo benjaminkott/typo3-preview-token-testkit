@@ -10,4 +10,14 @@
     <f:render partial="Fields" />
     <f:form.submit value="Send with POST and redirect" />
 </f:form>
+<h3>POST into a new tab</h3>
+<f:form id="post-blank" action="result" method="post" target="_blank">
+    <f:render partial="Fields" />
+    <f:form.submit value="Send with POST into a new tab" />
+</f:form>
+<h3>POST to the hidden page of the other host</h3>
+<form id="post-other-host" action="{otherHost}" method="post">
+    <p><label>Name <input type="text" name="name" value="Ada + Grace" /></label></p>
+    <input type="submit" value="Send with POST to the other host" />
+</form>
 </html>

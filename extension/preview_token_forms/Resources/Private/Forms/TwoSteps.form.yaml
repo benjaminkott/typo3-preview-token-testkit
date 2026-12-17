@@ -1,0 +1,35 @@
+identifier: two-steps
+type: Form
+prototypeName: standard
+label: 'Two steps'
+finishers:
+  -
+    identifier: Confirmation
+    options:
+      message: 'FORM FRAMEWORK: sent'
+renderables:
+  -
+    identifier: step-1
+    label: 'Step 1'
+    type: Page
+    renderables:
+      -
+        type: Text
+        identifier: name
+        label: Name
+        validators:
+          -
+            identifier: NotEmpty
+  -
+    identifier: step-2
+    label: 'Step 2'
+    type: Page
+    renderables:
+      -
+        type: Textarea
+        identifier: message
+        label: Message
+  -
+    identifier: summary
+    label: Summary
+    type: SummaryPage

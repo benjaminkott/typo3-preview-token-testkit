@@ -33,13 +33,17 @@ final class BuildMiniSiteCommand extends Command
     public const COOKIE = 9300;
     public const PAGE_HIDDEN = 12;
     public const PAGE_SHORTCUT = 19;
+    public const PAGE_NAVIGATION_VISIBLE = 51;
+    public const PAGE_NAVIGATION_HIDDEN = 52;
     public const PAGE_GUARD_TARGET = 91;
+    public const PAGE_STORAGE = 90;
     public const WORKSPACE = 9200;
     public const GUARD_FILE = 'preview-guard.txt';
     public const GUARD_FILE_CONTENT = 'The preview must not change this file';
     private const GROUP = 9200;
     private const PASSWORD = '#Password1';
     private const USERS = ['admin', 'editor'];
+    private const FRONTEND_USER = 'member';
     private const IMAGE = 'preview-mini-site.png';
 
     private int $image = 0;
@@ -157,6 +161,10 @@ final class BuildMiniSiteCommand extends Command
             61 => [60, ['title' => 'Translated']],
             62 => [60, ['title' => 'Hidden translation']],
             63 => [60, ['title' => 'Hidden page with translation', 'hidden' => 1]],
+            70 => [0, ['title' => 'Extensions']],
+            71 => [70, ['title' => 'Login hidden page', 'hidden' => 1]],
+            72 => [70, ['title' => 'Search visible page']],
+            73 => [70, ['title' => 'Search hidden page', 'hidden' => 1]],
             90 => [0, ['title' => 'Storage', 'doktype' => 254]],
             91 => [90, ['title' => 'Target of the attempts to write', 'doktype' => 254]],
         ];
@@ -167,8 +175,9 @@ final class BuildMiniSiteCommand extends Command
             $this->data('pages', $uid, $fields + ['pid' => $pid, 'doktype' => 1, 'hidden' => 0, 'perms_everybody' => 31]);
         }
         if ($root === self::TOKEN) {
-            $this->data('fe_groups', self::GROUP, ['pid' => self::TOKEN + 90, 'title' => 'Mini site visitors']);
+            $this->data('fe_groups', self::GROUP, ['pid' => self::TOKEN + self::PAGE_STORAGE, 'title' => 'Mini site visitors']);
         }
+        $this->data('fe_users', $root, ['pid' => $root + self::PAGE_STORAGE, 'username' => self::FRONTEND_USER, 'password' => self::PASSWORD, 'usergroup' => (string)self::GROUP, 'disable' => 0]);
         foreach ([11, 12, 14, 15, 16, 17, 18, 20, 31, 32, 33, 34, 35, 36, 57, 61, 62, 63] as $offset) {
             $this->text($root + $offset, 'Text of ' . $pages[$offset][1]['title'], 'Live text');
         }
@@ -194,6 +203,13 @@ final class BuildMiniSiteCommand extends Command
                 $this->text($root + $offset, 'Plugin ' . $plugin, fields: ['CType' => 'previewtokenforms_' . $plugin]);
             }
         }
+        foreach ([53, 54] as $offset) {
+            $this->text($root + $offset, 'Form framework', fields: ['CType' => 'form_formframework', 'pi_flexform' => $this->flexForm(['settings.persistenceIdentifier' => 'EXT:preview_token_forms/Resources/Private/Forms/TwoSteps.form.yaml', 'settings.overrideFinishers' => 0])]);
+        }
+        $this->text($root + 71, 'Login', fields: ['CType' => 'felogin_login', 'pi_flexform' => $this->flexForm(['settings.pages' => $root + self::PAGE_STORAGE])]);
+        $this->text($root + 72, 'Words of a visible page', 'aquamarine');
+        $this->text($root + 73, 'Words of a hidden page', 'tangerine');
+        $this->text($root + 73, 'Search', fields: ['CType' => 'indexedsearch_pi2']);
         foreach ([0 => 0, 10 => 0, 60 => 0, 61 => 0, 62 => 1, 63 => 0] as $offset => $hidden) {
             $fields = $pages[$offset][1];
             $this->data('pages', $root * 100 + $offset, [
@@ -245,6 +261,18 @@ final class BuildMiniSiteCommand extends Command
         $after ??= (int)$this->connectionPool->getConnectionForTable('tt_content')
             ->executeQuery('SELECT uid FROM tt_content WHERE pid = ? AND t3ver_wsid = 0 AND sys_language_uid = 0 ORDER BY sorting DESC', [$page])->fetchOne();
         return $this->data('tt_content', $this->nextContent++, $fields + ['pid' => $after === 0 ? $page : -$after, 'CType' => 'text', 'colPos' => 0, 'header' => $header, 'bodytext' => $bodytext, 'hidden' => 0]);
+    }
+
+    /**
+     * @param array<string, string|int> $settings Fields of the first sheet
+     */
+    private function flexForm(array $settings): string
+    {
+        $fields = '';
+        foreach ($settings as $name => $value) {
+            $fields .= '<field index="' . $name . '"><value index="vDEF">' . htmlspecialchars((string)$value) . '</value></field>';
+        }
+        return '<?xml version="1.0" encoding="utf-8" standalone="yes" ?><T3FlexForms><data><sheet index="sDEF"><language index="lDEF">' . $fields . '</language></sheet></data></T3FlexForms>';
     }
 
     /**
@@ -315,12 +343,30 @@ final class BuildMiniSiteCommand extends Command
         $connection->executeStatement('DELETE FROM sys_file_reference WHERE pid IN (' . $list . ')');
         $connection->executeStatement('DELETE FROM tt_content WHERE pid IN (' . $list . ') OR uid' . $contentRange . ' OR t3ver_oid' . $contentRange);
         $connection->executeStatement('DELETE FROM pages WHERE uid IN (' . $list . ')');
+        $connection->executeStatement('DELETE FROM fe_users WHERE uid = ' . $root);
+        $this->removeFromSearchIndex($list);
         $connection->executeStatement('DELETE FROM sys_redirect WHERE source_path LIKE ' . $connection->quote('/mini/redirect-to-%'));
         if ($root === self::TOKEN) {
             foreach (['fe_groups', 'be_groups', 'sys_workspace'] as $table) {
                 $connection->executeStatement('DELETE FROM ' . $table . ' WHERE uid = ' . $root);
             }
             $connection->executeStatement('DELETE FROM be_users WHERE uid IN (' . $root . ',' . ($root + 1) . ')');
+        }
+    }
+
+    /**
+     * Pages of an earlier build may be in the search index. A test needs to know what a preview adds there.
+     */
+    private function removeFromSearchIndex(string $pages): void
+    {
+        $connection = $this->connectionPool->getConnectionForTable('index_section');
+        $hashes = $connection->executeQuery('SELECT DISTINCT phash FROM index_section WHERE page_id IN (' . $pages . ')')->fetchFirstColumn();
+        if ($hashes === []) {
+            return;
+        }
+        $list = implode(',', array_map($connection->quote(...), $hashes));
+        foreach (['index_phash', 'index_section', 'index_rel', 'index_grlist', 'index_fulltext'] as $table) {
+            $connection->executeStatement('DELETE FROM ' . $table . ' WHERE phash IN (' . $list . ')');
         }
     }
 
@@ -374,7 +420,7 @@ final class BuildMiniSiteCommand extends Command
         $connection = $this->connectionPool->getConnectionForTable('pages');
         $fields = [
             'pages' => 'uid, pid, sorting, title, slug, doktype, hidden, starttime, endtime, fe_group, extendToSubpages, nav_hide, shortcut, is_siteroot, perms_everybody, sys_language_uid, l10n_parent, deleted, t3ver_oid, t3ver_wsid, t3ver_state, t3ver_stage',
-            'tt_content' => 'uid, pid, sorting, CType, colPos, header, bodytext, hidden, starttime, endtime, fe_group, image, imagewidth, sys_language_uid, l18n_parent, deleted, t3ver_oid, t3ver_wsid, t3ver_state, t3ver_stage',
+            'tt_content' => 'uid, pid, sorting, CType, colPos, header, bodytext, pi_flexform, hidden, starttime, endtime, fe_group, image, imagewidth, sys_language_uid, l18n_parent, deleted, t3ver_oid, t3ver_wsid, t3ver_state, t3ver_stage',
             'sys_file_reference' => 'pid, uid_foreign, tablenames, fieldname, crop, deleted, t3ver_oid, t3ver_wsid, t3ver_state',
         ];
         $between = ' BETWEEN ' . self::TOKEN . ' AND ' . (self::COOKIE + 99);
