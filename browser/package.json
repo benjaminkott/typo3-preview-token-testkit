@@ -1,13 +1,14 @@
 {
-  "name": "typo3-preview-token-probes",
+  "name": "typo3-preview-token-tests",
   "private": true,
   "type": "module",
   "scripts": {
-    "guards": "node run.mjs guards",
-    "compare": "node run.mjs compare",
-    "interaction": "node run.mjs interaction"
+    "test": "playwright test",
+    "guards": "playwright test tests/guards.spec.js",
+    "interaction": "playwright test tests/interaction.spec.js",
+    "compare": "playwright test tests/compare.spec.js"
   },
-  "dependencies": {
-    "playwright": "^1.66.0"
+  "devDependencies": {
+    "@playwright/test": "1.66.0"
   }
 }

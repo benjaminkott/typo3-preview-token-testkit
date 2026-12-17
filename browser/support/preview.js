@@ -1,0 +1,84 @@
+// Helpers around the preview module and the preview frame.
+import * as env from './env.js';
+
+export const TOKEN_PARAMETER = '__t3ct';
+
+export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Calls read() every 250 ms until it returns a value, at most `seconds` long. Returns the value or null. */
+export async function poll(read, seconds = 15) {
+  for (let tries = seconds * 4; tries > 0; tries--) {
+    await sleep(250);
+    const value = await read();
+    if (value) return value;
+  }
+  return null;
+}
+
+/** Rejects with `message` if the promise takes longer than `ms`. */
+export async function withTimeLimit(promise, ms, message) {
+  let timer;
+  const limit = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), ms);
+  });
+  try {
+    return await Promise.race([promise, limit]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Runs read() in each frame of the page and returns the first result that is not empty. */
+export async function readFromFrames(page, read) {
+  for (const frame of page.frames()) {
+    const value = await frame.evaluate(read).catch(() => null);
+    if (value) return value;
+  }
+  return null;
+}
+
+/**
+ * Asks the backend for a token, as the preview module does. `fields` are address, origin and pageId.
+ * Returns the HTTP status and the address with the token, or null if the backend refused.
+ */
+export function requestToken(backendPage, fields) {
+  return backendPage.evaluate(async (body) => {
+    const response = await fetch(TYPO3.settings.ajaxUrls.preview_token, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams(body),
+    });
+    let json = null;
+    try {
+      json = await response.json();
+    } catch {}
+    return { status: response.status, address: json?.address ?? null };
+  }, fields);
+}
+
+/** Absolute address of the AJAX route that issues the tokens. */
+export async function tokenRoute(backendPage) {
+  const path = await backendPage.evaluate(() => TYPO3.settings.ajaxUrls.preview_token);
+  return new URL(path, env.backend).href;
+}
+
+/** Opens the preview module of the backend for a page. */
+export function openPreviewModule(backendPage, pageId, language = 0) {
+  return backendPage.goto(`${env.backend}/typo3/module/page-preview?languages[0]=${language}&id=${pageId}`);
+}
+
+/**
+ * The frame of the preview module that shows the site. In a workspace the module has a second frame
+ * with the live page, which gets no token; it is left out.
+ */
+export function previewFrame(backendPage, siteUrl = null) {
+  const sites = siteUrl ? [siteUrl] : [`${env.site}/mini`, `${env.backend}/mini`];
+  return backendPage
+    .frames()
+    .find((frame) => frame !== backendPage.mainFrame()
+      && !/ADMCMD_prev=LIVE/.test(frame.url())
+      && sites.some((url) => frame.url().startsWith(url)));
+}
+
+/** Text with the token cut after four characters, for messages. */
+export const hideToken = (text) => String(text).replace(/(__t3ct=.{4})[^&"'\s]*/g, '$1…');

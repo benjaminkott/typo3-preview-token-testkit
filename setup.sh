@@ -84,7 +84,7 @@ declare(strict_types=1);
 PHP
 fi
 
-# 5. The mini site and the browser for the probes
+# 5. The mini site and the browser for the Playwright tests
 step "Building the mini site"
 deploy | grep -E 'Checksum|Warning'
 step "Installing Playwright"

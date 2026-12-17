@@ -12,9 +12,9 @@ in a real browser:
   a debug panel.
 - `lib/`: what `setup.sh` and `run-tests.sh` share, the template of the
   site configuration and the script that writes `build/composer.json`.
-- `browser/`: three Playwright probes. They attack the token, compare a
-  preview with a token against a preview with the cookie, and follow every
-  way to the next page.
+- `browser/`: Playwright tests in three files. They attack the token,
+  compare a preview with a token against a preview with the cookie, and
+  follow every way to the next page.
 - `mutation/`: scripts that remove each guard of the chain in a copy of
   the core and check that a test fails.
 
@@ -65,10 +65,11 @@ script removes it again, because the mini site brings these two.
 Run it again after the checkout changed, or to link another one. `core`,
 `build/` and `results/` are local and ignored by git.
 
-`./run-tests.sh` builds the mini site and runs all probes. It prints one
-line per probe, writes the logs to `results/<time>/` and exits with 1 if
-a check failed. `./run-tests.sh deploy` only builds the mini site,
-`./run-tests.sh probes` runs the probes without building it again,
+`./run-tests.sh` builds the mini site and runs all Playwright tests. It
+prints one line per run, writes logs and HTML reports to
+`results/<time>/` and exits with 1 if a test failed.
+`./run-tests.sh deploy` only builds the mini site,
+`./run-tests.sh tests` runs the tests without building it again,
 `./run-tests.sh mutation` checks that the tests cover each guard.
 
 To remove the test instance: `ddev delete --omit-snapshot --yes` in this
@@ -150,7 +151,7 @@ The pages, below `/mini/`:
 Each page shows a debug panel: how the request was authenticated
 (token, cookie or nobody), the backend user and workspace, the frontend
 groups, the simulated date, the cache and the request headers. The same
-data is in `script#debug` as JSON, which the probes read.
+data is in `script#debug` as JSON, which the tests read.
 
 ### Put a user into the workspace
 
@@ -163,17 +164,46 @@ typo3 preview:minisite:workspace editor 0
 Building the website again puts both users back into the live
 workspace.
 
-## Run the probes
+## Run the tests
 
-`./run-tests.sh` runs all of them. One probe alone, for example with the
-browser shown:
+The tests use the Playwright test runner (`@playwright/test`):
+
+- `browser/tests/guards.spec.js`, 86 tests: the token itself (used
+  twice, 12 requests at the same time, wrong values), its address, the
+  frame, the response headers, the rights of the editor, addresses and
+  origins that a page sends to the backend, messages between the
+  windows, a foreign website that frames the preview, the "View" link,
+  15 attempts to write with a token (and with the cookie as a control),
+  and the end of the session, which waits until a token has expired.
+- `browser/tests/interaction.spec.js`, 18 tests: 14 ways to the next
+  page and 4 forms in the frame of the Preview module.
+- `browser/tests/compare.spec.js`, 30 tests: each page with a token and
+  with the cookie; what the debug panel and the page show has to be the
+  same. Values that differ by design are left out, for example how the
+  request was authenticated; that a token can only read and that its
+  page is not cached is checked on its own.
+- `browser/support/`: login fixtures, the token request and helpers for
+  the Preview module.
+
+`./run-tests.sh tests` runs them in three runs: `guards` as editor and
+admin in the live workspace, then `interaction` and `compare` as admin
+in the live workspace (`admin-live`) and as editor in the workspace of
+the mini site (`editor-workspace`). It puts the users into these
+workspaces itself. Arguments go to `playwright test`:
+
+```bash
+./run-tests.sh tests --grep "The token itself"
+./run-tests.sh tests --grep "#redirect" --headed
+```
+
+Or directly, for one file:
 
 ```bash
 . lib/common.sh         # sets BACKEND_URL and TOKEN_SITE_URL
 cd browser
-HEADED=1 node run.mjs guards
-ONLY="The token itself,Answer" node run.mjs guards
-MINI_USER=editor node run.mjs interaction
+npx playwright test tests/guards.spec.js --grep "Answer"
+MINI_USER=editor MINI_WORKSPACE=9200 npx playwright test tests/interaction.spec.js
+npx playwright show-report results/<time>/guards/report
 ```
 
 | Variable | Meaning |
@@ -181,39 +211,20 @@ MINI_USER=editor node run.mjs interaction
 | `BACKEND_URL` | Address of the backend host, without a path |
 | `TOKEN_SITE_URL` | Address of the second host, without a path |
 | `MINI_USER` | User for `interaction` and `compare`, default `admin` |
+| `MINI_WORKSPACE` | Workspace this user is in, `0` (default) or `9200` |
 | `MINI_PASSWORD` | Default `#Password1` |
-| `ONLY` | `guards` only: names of sections, separated by commas |
-| `PART` | `compare` only: start and end of the page list, for example `0,10` |
-| `HEADED` | Any value shows the browser |
+| `REPORT_DIR` | Folder for the HTML report and the traces of failed tests |
 
-Each probe prints one line per check and exits with 1 if a check failed
-or the two previews differ.
+The tests run one after the other in one worker, as they share the
+instance and its users. A failed test keeps a Playwright trace; the
+interaction tests also attach the last requests of the page.
 
-- **guards** (about 2 minutes): 86 checks in sections. The token itself
-  (used twice, 12 requests at the same time, wrong values), its address,
-  the frame, the response headers, the rights of the editor, addresses
-  and origins that a page sends to the backend, messages between the
-  windows, a foreign website that frames the preview, the "View" link,
-  15 attempts to write with a token (and with the cookie as a control),
-  and the end of the session (it waits until a token has expired).
-- **interaction**: 14 ways to the next page and 4 forms in the frame of
-  the Preview module. The workspace is the one the user is in.
-- **compare**: opens 30 pages with a token and with the cookie and
-  compares what the debug panel and the page show. Some values have to
-  differ, for example that a token can only read and that its page is
-  not cached. The probe leaves them out.
+Chrome asks before a public website may frame a local address. The tests
+grant this permission, so the attack really reaches the site; a control
+test makes sure of that.
 
-Each section of `guards` has a time limit, and all windows are closed at
-the end, so a run cannot hang. Chrome asks before a public website may
-frame a local address. The probe grants this permission, so the attack
-really reaches the site; a control check makes sure of that.
-
-Run the probes one at a time and not while `runTests.sh` starts or stops
-containers. A change of the container network breaks running requests.
-
-To check a workspace, put the user into it first with
-`typo3 preview:minisite:workspace`. `run-tests.sh` does this for
-`editor`.
+Do not run the tests while `runTests.sh` starts or stops containers. A
+change of the container network breaks running requests.
 
 ### Known differences that are no errors
 
@@ -272,7 +283,7 @@ before each test run. One mutation takes a few minutes.
 
 ## Counter-test: a core without the chain
 
-The probes must fail on a core without the chain, otherwise they prove
+The tests must fail on a core without the chain, otherwise they prove
 nothing. Link a checkout at `BASE` of `core.lock`, the commit on `main`
 the chain is based on:
 
@@ -280,26 +291,25 @@ the chain is based on:
 git clone https://github.com/TYPO3/typo3.git ../typo3-core-base
 git -C ../typo3-core-base checkout <BASE from core.lock>
 ./setup.sh ../typo3-core-base     # warns that the checkout is not the TIP
-./run-tests.sh probes
+./run-tests.sh tests
 ./setup.sh ../typo3-core          # link the core with the chain again
 ```
 
 The mini site is built the same way, as it does not use classes of the
-chain. Expected, and seen on 17 December 2026 with the base of
-`core.lock` (short runs, not the full probes):
+chain. Seen on 17 December 2026 with the base of `core.lock`:
 
-- interaction: `1 FAILED`, `run completed -> module shows "Page Not
-  Found"`: the hidden page on the second host is not shown in the
-  preview module.
-- guards: no token is issued, so `valid token in the frame shows the
-  page` and every check that needs a token fail (14 of 16 checks in the
-  sections "The token itself" and "Only for its address"). Checks that
-  only require that a page stays hidden, such as `no token: hidden page
-  stays hidden`, pass without the chain as well.
-- compare: hidden pages answer 404 with the token parameter and 200 with
-  the backend cookie, so they are `DIFFERENT`.
+- guards, without "End of the session": 47 failed, 37 passed. Each test
+  that needs a token fails at "the backend issues a token". The tests
+  that pass check that nothing is issued or shown: a token for a foreign
+  address, the AJAX route without a login, the hidden page without a
+  token. Without the chain nothing is issued at all, so they pass there
+  as well; they matter with the chain.
+- interaction and compare, a selection: `#link` and `form #post` fail
+  with `the module shows "Page Not Found"`, the hidden page 12 differs
+  between token and cookie, the visible root page 0 is equal.
 
-`run-tests.sh` ends with exit code 1.
+The full counter-test takes longer than a run with the chain, because
+each failed test restarts the worker and waits for its time limits.
 
 ## Results with the chain of 17 December 2026
 
@@ -307,10 +317,13 @@ With the state of `core.lock`, in the instance of `setup.sh`, built from
 a fresh clone of the core:
 
 - mini site: checksum `f867d5ae70aec0b7` (248 records), with the users
-  `admin` and `editor`. The probe results below were measured before
-  the users were renamed to `admin` and `editor`, with the same pages
-  and content; after the renaming only the section "The token itself"
-  of guards was run again, and passed.
+  `admin` and `editor`.
+- The numbers below were measured with the earlier probe scripts, with
+  the same checks, before the users were renamed to `admin` and
+  `editor` and before the checks became Playwright tests. The Playwright
+  tests have only run in parts so far, and passed: 66 of the 86 guards
+  tests (not run: "End of the session" and 18 of the address and origin
+  tests), and 12 interaction and compare tests in the two cases.
 - guards: 86 of 86 checks passed.
 - interaction: 18 of 18 passed, live as `admin` and in the workspace
   as `editor`.

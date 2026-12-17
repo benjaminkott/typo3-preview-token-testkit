@@ -7,3 +7,4 @@ __pycache__/
 /.ddev/config.core.yaml
 /.ddev/docker-compose.core.yaml
 /.vscode/
+playwright-report/

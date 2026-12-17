@@ -1,12 +1,13 @@
 #!/bin/bash
 # Runs the test suite against the test instance of setup.sh:
 #
-#   ./run-tests.sh                build the mini site, then all probes
-#   ./run-tests.sh deploy         only build the mini site
-#   ./run-tests.sh probes         only the probes
-#   ./run-tests.sh mutation [n]   remove each guard in n copies of core/ and run the tests (slow)
+#   ./run-tests.sh                   build the mini site, then all Playwright tests
+#   ./run-tests.sh deploy            only build the mini site
+#   ./run-tests.sh tests [args]      only the Playwright tests; args go to "playwright test",
+#                                    e.g. --grep "Read-only" or --headed
+#   ./run-tests.sh mutation [n]      remove each guard in n copies of core/ and run the PHP and JS tests (slow)
 #
-# The logs go to results/<time>/. The exit code is 1 if a check failed.
+# Logs and HTML reports go to results/<time>/. The exit code is 1 if a test failed.
 set -e
 . "$(dirname "$0")/lib/common.sh"
 
@@ -26,39 +27,43 @@ run_deploy() {
   grep -E 'Checksum|Warning' "$RESULTS/deploy.log"
 }
 
-# probe <probe> <user> <name of the log>
-probe() {
-  local log=$RESULTS/$3.log
-  # The probes have time limits of their own; this one only ends a run that hangs anyway
-  if (cd "$KIT/browser" && MINI_USER=$2 timeout 1200 node run.mjs "$1") > "$log" 2>&1; then
-    echo "PASS  $3: $(head -1 "$log")"
+# run_playwright <name> <user> <workspace> <arguments of playwright test>
+# Puts <user> into <workspace> and runs the tests as that user. Log and HTML report: results/<time>/<name>.
+run_playwright() {
+  local name=$1 user=$2 workspace=$3
+  shift 3
+  local log=$RESULTS/$name.log
+  typo3 preview:minisite:workspace "$user" "$workspace" > /dev/null
+  if (cd "$KIT/browser" && MINI_USER=$user MINI_WORKSPACE=$workspace REPORT_DIR=$RESULTS/$name \
+      npx playwright test --pass-with-no-tests "$@") > "$log" 2>&1; then
+    echo "PASS  $name: $(summary "$log")"
   else
     failed=1
-    echo "FAIL  $3: $(head -1 "$log")"
-    grep -E '^(FAIL|DIFFERENT)' "$log" | head -5 | sed 's/^/      /'
+    echo "FAIL  $name: $(summary "$log")"
+    grep -E '^\s+✘' "$log" | head -10
   fi
 }
 
-# guards logs in as editor itself. interaction and compare run as admin in the live workspace and as
-# editor in the workspace of the mini site.
-run_probes() {
+summary() {
+  grep -E '^\s+[0-9]+ (passed|failed|flaky|skipped|did not run)' "$1" | tr -s ' ' | paste -sd, -
+}
+
+# guards logs in as editor and admin itself, with both in the live workspace. interaction and compare
+# run as admin in the live workspace and as editor in the workspace of the mini site.
+run_tests() {
   typo3 preview:minisite:workspace admin 0 > /dev/null
-  typo3 preview:minisite:workspace editor 0 > /dev/null
-  probe guards editor guards
-  probe interaction admin interaction-admin-live
-  probe compare admin compare-admin-live
-  typo3 preview:minisite:workspace editor 9200 > /dev/null
-  probe interaction editor interaction-editor-workspace
-  probe compare editor compare-editor-workspace
+  run_playwright guards editor 0 tests/guards.spec.js "$@"
+  run_playwright admin-live admin 0 tests/interaction.spec.js tests/compare.spec.js "$@"
+  run_playwright editor-workspace editor 9200 tests/interaction.spec.js tests/compare.spec.js "$@"
   typo3 preview:minisite:workspace editor 0 > /dev/null
 }
 
 case "${1:-all}" in
-  all) run_deploy; run_probes ;;
+  all) run_deploy; run_tests ;;
   deploy) run_deploy ;;
-  probes) run_probes ;;
+  tests) shift; run_tests "$@" ;;
   mutation) "$KIT/mutation/run.sh" "${2:-2}" "$RESULTS" || failed=1 ;;
-  *) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
 echo "Logs: $RESULTS"
 exit $failed
