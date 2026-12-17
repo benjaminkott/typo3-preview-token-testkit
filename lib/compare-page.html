@@ -101,7 +101,8 @@
   .status a:hover { text-decoration: underline; }
   .status .time { color: var(--muted); font-size: 12px; margin-left: auto; font-variant-numeric: tabular-nums; }
   .status { flex-wrap: wrap; }
-  .status .note { flex-basis: 100%; color: var(--muted); font-size: 12px; font-family: var(--mono); overflow-wrap: anywhere; }
+  .status .note { flex-basis: 100%; color: var(--muted); font-size: 11px; line-height: 1.35; font-family: var(--mono); overflow-wrap: anywhere;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .status.passed { background: var(--good-tint); }
   .status.failed { background: var(--critical-tint); }
   .status.flaky { background: var(--warning-tint); }

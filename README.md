@@ -422,14 +422,22 @@ With the state of `core.lock`, in the instance of `setup.sh`, built from
 a fresh clone of the core:
 
 - mini site: checksum `81e2e7e4bd9255de` (272 records), with the users
-  `admin` and `editor`.
-- Playwright, all 218 tests in one `./run-tests.sh tests`: 218 passed
-  (7.6 minutes).
-  - guards: 86 of 86 passed.
+  `admin`, `editor` and `workspace-editor`.
+- Playwright, all 279 tests in one `./run-tests.sh tests` with three
+  workers: 279 passed (3.8 minutes).
+  - guards: 147 of 147 passed.
   - backend buttons: 9 of 9, live as `admin` and in the workspace as
-    `editor`.
+    `workspace-editor`.
   - interaction: 27 of 27, in the same two cases.
   - compare: 30 of 30 pages equal, in the same two cases.
+- The same tests with only the first change of the chain (97235,
+  `ab34bd7`): 152 passed, 127 failed. The read-only guards pass (34 of
+  34 with a token), and the preview module shows the first page with a
+  token (compare live: 29 of 30). The AJAX route for tokens, the
+  "View" link through `/typo3/preview`, new tokens for links, forms and
+  redirects and the workspace preview with a token come with the later
+  changes, so those tests fail.
+- Without the chain (`BASE`): 86 passed, 161 failed, 32 skipped.
 - What stays in the database after the run: page 21, saved live by the
   "View" button of the edit form, and its version in the workspace. The
   copies of the page that the cookie control of the guards makes are
