@@ -1,0 +1,162 @@
+// The guards of the chain in PHP. Each mutation replaces `from` by `to` in `file`, which removes the guard,
+// and runs the tests of `tests`. A guard is covered when a test fails. `all` replaces each occurrence,
+// otherwise `from` has to occur exactly once.
+
+const SYSEXT = 'typo3/sysext';
+
+// Test sets: suite of runTests.sh and paths
+export const TEST_SETS = {
+  FE: {
+    suite: 'functional',
+    paths: [
+      'Authentication/PreviewTokenUserAuthenticationTest.php',
+      'Middleware/PreviewTokenAuthenticatorTest.php',
+      'Middleware/PreviewTokenAuthenticatorCacheHashTest.php',
+      'Middleware/PreviewNavigationScriptTest.php',
+      'Preview',
+    ].map((path) => `${SYSEXT}/frontend/Tests/Functional/${path}`),
+  },
+  BE: {
+    suite: 'functional',
+    paths: [
+      ...[
+        'Controller/PreviewPageControllerTest.php',
+        'Controller/PreviewTokenControllerTest.php',
+        'Preview/PreviewTokenIssuerTest.php',
+        'Preview/PreviewTokenRequirementTest.php',
+        'Routing/PreviewUriBuilderTest.php',
+      ].map((path) => `${SYSEXT}/backend/Tests/Functional/${path}`),
+      `${SYSEXT}/viewpage/Tests/Functional`,
+      `${SYSEXT}/workspaces/Tests/Functional/Controller/PreviewControllerTest.php`,
+      `${SYSEXT}/workspaces/Tests/Functional/Preview`,
+    ],
+  },
+  CO: {
+    suite: 'functional',
+    paths: [`${SYSEXT}/core/Tests/Functional/Preview`],
+  },
+  UN: {
+    suite: 'unit',
+    paths: [
+      `${SYSEXT}/core/Tests/Unit/Preview`,
+      `${SYSEXT}/core/Tests/Unit/Http/CookieScopeTest.php`,
+      `${SYSEXT}/frontend/Tests/Unit/Preview`,
+      `${SYSEXT}/frontend/Tests/Unit/Page/CacheHashCalculatorTest.php`,
+    ],
+  },
+};
+
+const TOKEN = `${SYSEXT}/core/Classes/Preview/PreviewToken.php`;
+const TOKEN_SERVICE = `${SYSEXT}/core/Classes/Preview/PreviewTokenService.php`;
+const COOKIE_SCOPE = `${SYSEXT}/core/Classes/Http/CookieScope.php`;
+const ISSUER = `${SYSEXT}/backend/Classes/Preview/PreviewTokenIssuer.php`;
+const TOKEN_CONTROLLER = `${SYSEXT}/backend/Classes/Controller/PreviewTokenController.php`;
+const PAGE_CONTROLLER = `${SYSEXT}/backend/Classes/Controller/PreviewPageController.php`;
+const AUTHENTICATOR = `${SYSEXT}/frontend/Classes/Middleware/PreviewTokenAuthenticator.php`;
+const TOKEN_USER = `${SYSEXT}/frontend/Classes/Authentication/PreviewTokenUserAuthentication.php`;
+const PAGE_PERMISSIONS = `${SYSEXT}/frontend/Classes/Middleware/PreviewTokenPagePermissions.php`;
+const REQUEST_CHECK = `${SYSEXT}/frontend/Classes/Preview/PreviewRequestCheck.php`;
+const REQUEST_KIND = `${SYSEXT}/frontend/Classes/Preview/PreviewRequestKind.php`;
+const FILE_GUARD = `${SYSEXT}/frontend/Classes/EventListener/PreviewTokenUserFileGuard.php`;
+const EXT_LOCALCONF = `${SYSEXT}/frontend/ext_localconf.php`;
+const NAVIGATION_SCRIPT = `${SYSEXT}/frontend/Classes/Middleware/PreviewNavigationScript.php`;
+const BACKEND_USER_AUTHENTICATOR = `${SYSEXT}/frontend/Classes/Middleware/BackendUserAuthenticator.php`;
+const WORKSPACE_PREVIEW = `${SYSEXT}/workspaces/Classes/Middleware/WorkspacePreview.php`;
+const CACHE_HASH = `${SYSEXT}/frontend/Classes/Page/CacheHashCalculator.php`;
+
+// The file guard has one listener per file and folder event; each is removed on its own
+const FILE_EVENTS = [
+  'file-contents-set', 'file-deleted', 'file-renamed', 'file-replaced', 'file-added', 'file-copied', 'file-created',
+  'file-moved', 'folder-deleted', 'folder-renamed', 'folder-added', 'folder-copied', 'folder-moved',
+];
+
+export const MUTATIONS = [
+  // One-time, short-lived, secret token
+  { name: "token works twice", file: TOKEN_SERVICE, from: "$row === false || $connection->delete(self::TABLE, ['token_hash' => $hash]) !== 1", to: "$row === false", tests: "CO FE" },
+  { name: "two requests at the same time both get the token", file: TOKEN_SERVICE, from: " || $connection->delete(self::TABLE, ['token_hash' => $hash]) !== 1", to: " || $connection->delete(self::TABLE, ['token_hash' => $hash]) > 1", tests: "CO FE" },
+  { name: "token never expires", file: TOKEN_SERVICE, from: "if ($row['expires'] < ", to: "if (0 > ", tests: "CO FE" },
+  { name: "token lives longer than 60 seconds", file: TOKEN_SERVICE, from: "LIFETIME = 60", to: "LIFETIME = 600", tests: "CO FE" },
+  { name: "token in plain text in the table", file: TOKEN_SERVICE, from: "return $this->hashService->hmac($value, self::class, HashAlgo::SHA256);", to: "return $value;", tests: "CO" },
+  { name: "payload in plain text in the table", file: TOKEN_SERVICE, from: "$this->cipherService->encryptToSerialized($payload, self::class, $hash)", to: "$payload", tests: "CO" },
+  { name: "payload not bound to its row", file: TOKEN_SERVICE, from: "self::class, $hash)", to: "self::class, 'x')", tests: "CO", all: true },
+  { name: "short token value", file: TOKEN_SERVICE, from: "generateRandomHexString(64)", to: "generateRandomHexString(8)", tests: "CO" },
+  { name: "debug output shows the session", file: TOKEN, from: "return ['backendSessionId' => '(hidden)'] + get_object_vars($this);", to: "return get_object_vars($this);", tests: "CO UN" },
+  { name: "redirect extends the life of the token", file: TOKEN, from: "(string)$uri, $this->expires)", to: "(string)$uri)", tests: "CO FE" },
+  { name: "missing table gives an error", file: TOKEN_SERVICE, from: "throw new PreviewTokenDeniedException(PreviewDenialReason::Invalid, 'Table of", to: "throw $exception; throw new PreviewTokenDeniedException(PreviewDenialReason::Invalid, 'Table of", tests: "CO FE" },
+  // Token fits only its address
+  { name: "token opens another address", file: REQUEST_CHECK, from: "!$token->isIssuedFor($request->getUri())", to: "false", tests: "FE" },
+  { name: "host not compared", file: TOKEN, from: "strtolower($host) . ':'", to: "':'", tests: "UN" },
+  { name: "port not compared", file: TOKEN, from: "$uri->getPort() . $path", to: "$path", tests: "UN" },
+  { name: "path not compared", file: TOKEN, from: "$uri->getPort() . $path", to: "$uri->getPort()", tests: "UN" },
+  // Who may use it
+  { name: "logged out editor", file: REQUEST_CHECK, from: "!$this->hasActiveBackendSession($token)", to: "false", tests: "FE" },
+  { name: "session expired", file: REQUEST_CHECK, from: "!$sessionManager->hasExpired($session) && ", to: "", tests: "FE" },
+  { name: "session of another user", file: REQUEST_CHECK, from: " && $session->getUserId() === $token->backendUserId", to: "", tests: "FE" },
+  { name: "backend locked (IP, SSL, adminOnly)", file: REQUEST_CHECK, from: "!$this->isBackendAccessAllowed($backendUser, $request)", to: "false", tests: "FE" },
+  { name: "IP mask", file: REQUEST_CHECK, from: "$ipMask && !GeneralUtility", to: "false && !GeneralUtility", tests: "FE" },
+  { name: "lockSSL", file: REQUEST_CHECK, from: "$configuration['lockSSL'] && ", to: "false && ", tests: "FE" },
+  { name: "adminOnly", file: REQUEST_CHECK, from: "$configuration['adminOnly'] >= 0 && $backendUser->isUserAllowedToLogin()", to: "true", tests: "FE" },
+  { name: "disabled, expired or deleted editor", file: TOKEN_USER, from: "$this->getRawUserByUid($token->backendUserId)", to: "($this->getRawUserByUid($token->backendUserId) ?: \\TYPO3\\CMS\\Core\\Utility\\GeneralUtility::makeInstance(\\TYPO3\\CMS\\Core\\Database\\ConnectionPool::class)->getConnectionForTable('be_users')->executeQuery('SELECT * FROM be_users WHERE uid=' . $token->backendUserId)->fetchAssociative())", tests: "FE" },
+  { name: "password in the user record", file: TOKEN_USER, from: "unset($record['password'], $record['mfa'], $record['password_reset_token']);", to: "", tests: "FE" },
+  // Where it may be used
+  { name: "window or foreign website", file: REQUEST_CHECK, from: "in_array(PreviewRequestKind::fromRequest($request), [PreviewRequestKind::Window, PreviewRequestKind::Other], true)", to: "false", tests: "FE" },
+  { name: "foreign website only", file: REQUEST_CHECK, from: "[PreviewRequestKind::Window, PreviewRequestKind::Other]", to: "[PreviewRequestKind::Window]", tests: "FE" },
+  { name: "window keeps the token in its address", file: AUTHENTICATOR, from: "PreviewRequestKind::fromRequest($request) === PreviewRequestKind::Window", to: "false", tests: "FE" },
+  { name: "cross-site fetch counts as own request", file: REQUEST_KIND, from: "=== 'same-origin' ? self::Subresource : self::Other", to: "!== '' ? self::Subresource : self::Other", tests: "UN FE" },
+  { name: "frameset counts as window", file: REQUEST_KIND, from: "in_array($destination, ['', 'frame'], true)", to: "false", tests: "UN FE" },
+  { name: "site outside the preview", file: REQUEST_CHECK, from: "!$site instanceof Site || !$hosts->includesSite($site->getIdentifier())", to: "false", tests: "FE" },
+  { name: "language without access", file: REQUEST_CHECK, from: "$language instanceof SiteLanguage && ", to: "false && ", tests: "FE" },
+  { name: "page outside the mounts", file: PAGE_PERMISSIONS, from: "$GLOBALS['BE_USER']->isInWebMount($pageArguments->getPageId()) !== null", to: "true", tests: "FE" },
+  { name: "error page outside the mounts", file: PAGE_PERMISSIONS, from: "$this->context->setAspect('backend.user', new UserAspect());", to: "", tests: "FE" },
+  { name: "error page in the workspace", file: PAGE_PERMISSIONS, from: "$this->context->setAspect('workspace', new WorkspaceAspect());", to: "", tests: "FE" },
+  // Read-only
+  { name: "DataHandler: records", file: EXT_LOCALCONF, from: "$GLOBALS['TYPO3_CONF_VARS']['SC_OPTIONS']['t3lib/class.t3lib_tcemain.php']['processDatamapClass']['typo3-frontend/preview-token-user'] = PreviewTokenUserDataHandlerGuard::class;", to: "", tests: "FE" },
+  { name: "DataHandler: commands", file: EXT_LOCALCONF, from: "$GLOBALS['TYPO3_CONF_VARS']['SC_OPTIONS']['t3lib/class.t3lib_tcemain.php']['processCmdmapClass']['typo3-frontend/preview-token-user'] = PreviewTokenUserDataHandlerGuard::class;", to: "", tests: "FE" },
+  { name: "workspace change", file: TOKEN_USER, from: "return (int)$workspaceId === $this->lockedWorkspace && parent", to: "return parent", tests: "FE" },
+  { name: "workspace without access", file: TOKEN_USER, from: "throw new PreviewTokenDeniedException(PreviewDenialReason::UserNotAvailable, 'Backend user of the preview token cannot enter", to: "parent::setWorkspace($workspaceId); return; throw new PreviewTokenDeniedException(PreviewDenialReason::UserNotAvailable, 'Backend user of the preview token cannot enter", tests: "FE" },
+  { name: "user settings", file: TOKEN_USER, from: "// The user is read-only", to: "parent::writeUC();", tests: "FE" },
+  { name: "session data", file: TOKEN_USER, from: "$this->setSessionData($key, $data);", to: "parent::setAndSaveSessionData($key, $data);", tests: "FE" },
+  { name: "check() tables_modify", file: TOKEN_USER, from: "$type !== 'tables_modify' && ", to: "", tests: "FE" },
+  { name: "page permission clause", file: TOKEN_USER, from: "((int)$perms & ~Permission::PAGE_SHOW) !== 0", to: "false", tests: "FE" },
+  { name: "calcPerms", file: TOKEN_USER, from: " & Permission::PAGE_SHOW;", to: ";", tests: "FE" },
+  { name: "checkRecordEditAccess", file: TOKEN_USER, from: "return new AccessCheckResult(false, 'A read-only backend user cannot change records');", to: "return parent::checkRecordEditAccess($table, $row, $newRecord, $checkFullLanguageAccess);", tests: "FE" },
+  { name: "backend session cookie wins over the token", file: BACKEND_USER_AUTHENTICATOR, from: "$request->getAttribute(PreviewToken::REQUEST_ATTRIBUTE) !== null", to: "false", tests: "FE" },
+  { name: "workspace preview link changes the token user", file: WORKSPACE_PREVIEW, from: "$request->getAttribute(PreviewToken::REQUEST_ATTRIBUTE) !== null", to: "false", tests: "FE" },
+  // Answer
+  { name: "page cache", file: AUTHENTICATOR, from: "$cacheInstruction->disableCache('EXT:frontend: Preview token bypasses the page cache.');", to: "", tests: "FE" },
+  { name: "Cache-Control", file: AUTHENTICATOR, from: "            ->withHeader('Cache-Control', 'private, no-store')\n", to: "", tests: "FE" },
+  { name: "noindex", file: AUTHENTICATOR, from: "            ->withHeader('X-Robots-Tag', 'noindex');", to: ";", tests: "FE" },
+  { name: "Referrer-Policy of the window redirect", file: AUTHENTICATOR, from: ", 'Referrer-Policy' => 'no-referrer'", to: "", tests: "FE" },
+  { name: "frame-ancestors instead of X-Frame-Options", file: AUTHENTICATOR, from: "return $response->withAddedHeader('Content-Security-Policy', \"frame-ancestors 'self' \" . $token->backendOrigin);", to: "return $response;", tests: "FE" },
+  { name: "preview without frame-ancestors where the site sends no header", file: AUTHENTICATOR, from: "$response = $response->withoutHeader('X-Frame-Options');", to: "if (!$response->hasHeader('X-Frame-Options')) { return $response; } $response = $response->withoutHeader('X-Frame-Options');", tests: "FE" },
+  { name: "frame-ancestors in the policy of the site", file: AUTHENTICATOR, from: "new UriValue($token->backendOrigin))", to: "new UriValue('*'))", tests: "FE" },
+  { name: "redirect to a foreign host gets a token", file: AUTHENTICATOR, from: "!$hosts->allowsUri($location)", to: "false", tests: "FE" },
+  { name: "redirect is sent as the browser may misread it", file: AUTHENTICATOR, from: "!$response->hasHeader('Location')", to: "true", tests: "FE" },
+  { name: "script without preview", file: NAVIGATION_SCRIPT, from: "!$token instanceof PreviewToken", to: "false", tests: "FE" },
+  { name: "navigation script in a fetched page", file: NAVIGATION_SCRIPT, from: "!in_array(PreviewRequestKind::fromRequest($request), [PreviewRequestKind::Frame, PreviewRequestKind::Unknown], true)", to: "false", tests: "FE" },
+  { name: "cache hash covers the token", file: CACHE_HASH, from: " || $key === PreviewTokenService::PARAMETER", to: "", tests: "UN FE" },
+  // Backend
+  { name: "issue: workspace without access", file: ISSUER, from: "$backendUser->checkWorkspace($backendUser->workspace) === false", to: "false", tests: "BE" },
+  { name: "issue: page without access", file: ISSUER, from: " || $backendUser->isInWebMount($pageId) === null", to: "", tests: "BE" },
+  { name: "issue: page 0", file: ISSUER, from: "$pageId < 1 || ", to: "", tests: "BE" },
+  { name: "issue: no site", file: ISSUER, from: "$hosts->isEmpty()", to: "false", tests: "BE" },
+  { name: "issue: foreign host", file: ISSUER, from: "!$hosts->allowsUri($frontendUri)", to: "false", tests: "BE" },
+  { name: "ajax: page on a foreign origin", file: TOKEN_CONTROLLER, from: "!$this->hostsResolver->resolve($backendUser, $request->getUri())->allowsUri($origin->withPath('/'))", to: "false", tests: "BE" },
+  { name: "ajax: address on the backend host", file: TOKEN_CONTROLLER, from: "if ($this->isOnHostOfBackend($request, $address))", to: "if (false)", tests: "BE" },
+  { name: "ajax: simulation chosen by the page", file: TOKEN_CONTROLLER, from: "is_string($query[$name] ?? null) ? $query[$name] : null);", to: "is_string($query[$name] ?? null) ? $query[$name] : \\TYPO3\\CMS\\Core\\Utility\\GeneralUtility::explodeUrl2Array($address->getQuery())[$name] ?? null);", tests: "BE" },
+  { name: "page: open redirect", file: PAGE_CONTROLLER, from: "!is_string($hmac) || !$this->hashService->validateHmac($url, 'backend-preview-url', $hmac)", to: "false", tests: "BE" },
+  { name: "page: Cache-Control", file: PAGE_CONTROLLER, from: "            ->withHeader('Cache-Control', 'private, no-store')\n", to: "", tests: "BE" },
+  { name: "page: Referrer-Policy", file: PAGE_CONTROLLER, from: "\n            ->withHeader('Referrer-Policy', 'no-referrer')", to: "", tests: "BE" },
+  { name: "cookie scope: host that ends like the domain", file: COOKIE_SCOPE, from: "str_ends_with($host, '.' . $domain)", to: "str_ends_with($host, $domain)", tests: "UN" },
+  { name: "cookie scope: subdomain of a host-only cookie", file: COOKIE_SCOPE, from: "if ($this->hostOnly)", to: "if (false)", tests: "UN" },
+  { name: "cookie scope: path that starts alike", file: COOKIE_SCOPE, from: "return $path[strlen($this->path)] === '/';", to: "return true;", tests: "UN" },
+  // Files
+  ...FILE_EVENTS.map((event) => ({
+    name: `files: ${event}`,
+    file: FILE_GUARD,
+    from: new RegExp(`    #\\[AsEventListener\\('typo3-frontend/preview-token-user/${event}'[^\\n]*\\n`, 'g'),
+    to: '',
+    tests: 'FE',
+  })),
+  { name: 'files: processing folder stays writable', file: FILE_GUARD, from: '$storage->isWithinProcessingFolder($identifier)', to: 'false', tests: 'FE' },
+];

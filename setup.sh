@@ -58,7 +58,7 @@ rm "$LOG"
 
 # 3. The packages: the system extensions of core/, the others in the versions of its composer.lock
 step "composer update"
-python3 -I "$KIT/lib/composer.py" "$KIT"
+(cd "$KIT" && ddev exec php lib/composer.php)
 rm -rf "$KIT/build/var/cache"
 (cd "$KIT" && ddev composer update --no-interaction --no-progress -q)
 

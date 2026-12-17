@@ -4,7 +4,7 @@
 #   mutation/run.sh [copies] [folder for the logs]
 #
 # The copies get their own vendor/ and Build/node_modules, so nothing is written into the checkout.
-# MUTATION_FILTER   only mutations with this text in their name
+# MUTATION_FILTER   only mutations with one of these texts in their name, separated by commas
 # MUTATION_DIR      folder for the copies, default ~/.cache/typo3-preview-token-testkit
 # KEEP_COPIES       keep the copies at the end
 # RUNTESTS_ARGS     options for runTests.sh, for example "-b docker"
@@ -18,7 +18,7 @@ LOGS=${2:-$KIT/results/mutation-$(date +%Y-%m-%d-%H%M%S)}
 DIR=${MUTATION_DIR:-$HOME/.cache/typo3-preview-token-testkit}
 FILTER=()
 if [ -n "$MUTATION_FILTER" ]; then
-  FILTER=("-k$MUTATION_FILTER")
+  FILTER=("--only=$MUTATION_FILTER")
 fi
 mkdir -p "$LOGS"
 
@@ -42,8 +42,8 @@ for i in $(seq 2 "$COPIES"); do
   COPY_LIST+=("$DIR/$i")
 done
 
-python3 -I "$KIT/mutation/mutate-php.py" "${COPY_LIST[@]}" "${FILTER[@]}" | tee "$LOGS/mutation-php.log"
-python3 -I "$KIT/mutation/mutate-js.py" "$DIR/1" "${FILTER[@]}" | tee "$LOGS/mutation-js.log"
+node "$KIT/mutation/mutate.mjs" php "${COPY_LIST[@]}" "${FILTER[@]}" | tee "$LOGS/mutation-php.log"
+node "$KIT/mutation/mutate.mjs" js "${COPY_LIST[@]}" "${FILTER[@]}" | tee "$LOGS/mutation-js.log"
 
 if [ -z "$KEEP_COPIES" ]; then
   rm -rf "${COPY_LIST[@]}"

@@ -88,7 +88,7 @@ patch set, update `core.lock` and the mutations that report
 
 ## What you need
 
-- Git, DDEV, Python 3 and Node.js 20 or newer.
+- Git, DDEV and Node.js 22 or newer.
 - rsync and Docker or Podman for the mutation scripts, which run
   `Build/Scripts/runTests.sh` of the core in copies of the checkout.
 
@@ -246,16 +246,17 @@ address cannot be reached, each redirect waits for the timeout.
 
 ## Check that the tests cover the guards
 
-`mutation/mutate-php.py` knows 86 places in PHP where the chain protects
-the preview, `mutation/mutate-js.py` 12 places in TypeScript. For each
-one, the script changes the code so that the guard no longer works, runs
-the tests that belong to it, and restores the file. A guard is covered
-if a test fails.
+`mutation/mutations-php.mjs` lists 86 places in PHP where the chain
+protects the preview, `mutation/mutations-js.mjs` 12 places in
+TypeScript, each with the code that removes the guard and the tests that
+belong to it. `mutation/mutate.mjs` changes the code, runs these tests,
+and restores the file. A guard is covered if a test fails.
 
 ```bash
 ./run-tests.sh mutation                               # 2 copies of core/, PHP then TypeScript
 ./run-tests.sh mutation 4                             # 4 copies, faster with enough memory
 MUTATION_FILTER=redirect ./run-tests.sh mutation 1    # only mutations with "redirect" in the name
+MUTATION_FILTER="token lives longer,sandbox" ./run-tests.sh mutation 1   # several texts
 ```
 
 `mutation/run.sh` does the work. It copies `core/` without `.git` to
@@ -263,23 +264,23 @@ MUTATION_FILTER=redirect ./run-tests.sh mutation 1    # only mutations with "red
 `composer install` and `npm ci` there, so nothing is written into the
 checkout, and removes the copies at the end unless `KEEP_COPIES` is set.
 Each copy needs a few GB. `RUNTESTS_ARGS` passes options to
-`runTests.sh`, for example `RUNTESTS_ARGS="-b docker"`. The Python
-scripts also run alone, on copies made by hand:
+`runTests.sh`, for example `RUNTESTS_ARGS="-b docker"`. `mutate.mjs`
+also runs alone, on copies made by hand:
 
 ```bash
-python3 mutation/mutate-php.py /tmp/copy1 /tmp/copy2
-python3 mutation/mutate-js.py /tmp/copy1
-python3 mutation/mutate-php.py /tmp/copy1 -kredirect   # only mutations with "redirect" in the name
+node mutation/mutate.mjs php /tmp/copy1 /tmp/copy2
+node mutation/mutate.mjs js /tmp/copy1
+node mutation/mutate.mjs php /tmp/copy1 --only=redirect   # only mutations with "redirect" in the name
 ```
 
 Each copy runs one mutation at a time, so more copies run in parallel.
 The scripts never change the checkout itself. Each line says `CAUGHT`
 (a test failed, the first failing test is named), `SURVIVED` (no test
-failed: a gap), `CRASH` or `NOT APPLIED`. `NOT APPLIED` means that the
-code changed and the mutation needs an update.
+failed: a gap), `CRASH`, `NO BUILD` or `NOT APPLIED`. `NOT APPLIED` means
+that the code changed and the mutation needs an update.
 
-The JavaScript tests load the compiled files, so `mutate-js.py` builds
-before each test run. One mutation takes a few minutes.
+The JavaScript tests load the compiled files, so each TypeScript
+mutation is built before its test run. One mutation takes a few minutes.
 
 ## Counter-test: a core without the chain
 
