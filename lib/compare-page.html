@@ -176,7 +176,7 @@
         <dt>Core</dt><dd><code title="${escape(run.core)}">${escape((run.core ?? '?').slice(0, 12))}</code>${run.state && run.state !== run.label ? ` · ${escape(run.state)}` : ''}</dd>
         <dt>Mini site</dt><dd>${run.checksum ? `<code>${escape(run.checksum)}</code>` : 'not built in this run'}</dd>
         <dt>Arguments</dt><dd>${run.arguments ? `<code>${escape(run.arguments)}</code>` : '–'}</dd>
-        <dt>Reports</dt><dd>${Object.entries(run.reports).map(([name, link]) => `<a href="${escape(link)}">${escape(name)}</a>`).join(' · ')}</dd>
+        <dt>Report</dt><dd><a href="${escape(run.report)}">Playwright report of the run</a></dd>
       </dl>
     </article>`;
   }).join('');

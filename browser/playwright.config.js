@@ -1,8 +1,11 @@
 import { defineConfig, devices } from '@playwright/test';
+import { runLabel } from './support/run-label.js';
 
+// Folder for the test list and the blob report of run-tests.sh; without it, only the HTML report in playwright-report/
 const reportDir = process.env.REPORT_DIR;
-// Name of the run in the reports, e.g. "chain 24fc314 · guards"; run-tests.sh sets it
-const runName = process.env.RUN_NAME ?? 'local';
+// Names the run in the reports, e.g. "chain 24fc314 · guards"
+const label = runLabel();
+const browserTests = /(interaction|compare)\.spec\.js/;
 
 export default defineConfig({
   testDir: 'tests',
@@ -16,11 +19,10 @@ export default defineConfig({
     ['html', { open: 'never', outputFolder: reportDir ? `${reportDir}/report` : 'playwright-report' }],
     // For ./run-tests.sh compare and ./run-tests.sh report
     ...(reportDir ? [
-      ['json', { outputFile: `${reportDir}/results.json` }],
+      ['./support/test-list-reporter.js', { outputFile: `${reportDir}/tests.json` }],
       ['blob', { outputDir: `${reportDir}/blob` }],
     ] : []),
   ],
-  projects: [{ name: runName }],
   outputDir: reportDir ? `${reportDir}/artifacts` : 'test-results',
   use: {
     ...devices['Desktop Chrome'],
@@ -28,4 +30,12 @@ export default defineConfig({
     ignoreHTTPSErrors: true,
     trace: 'retain-on-failure',
   },
+  // The three cases. Each project logs its users in and puts them into its workspace itself,
+  // so they run in any order and alone, e.g. --project "*editor-workspace".
+  projects: [
+    // editor, and admin for "Read-only", in the live workspace
+    { name: `${label} · guards`, testMatch: 'guards.spec.js' },
+    { name: `${label} · admin-live`, testMatch: browserTests, use: { miniUser: 'admin', miniWorkspace: 0 } },
+    { name: `${label} · editor-workspace`, testMatch: browserTests, use: { miniUser: 'editor', miniWorkspace: 9200 } },
+  ],
 });

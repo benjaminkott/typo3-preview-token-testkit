@@ -1,8 +1,7 @@
 // Every way to the next page and every form of the mini site, inside the preview frame with a token.
-// The user is MINI_USER in the workspace MINI_WORKSPACE (run-tests.sh switches it).
+// The user and the workspace come from the project in playwright.config.js.
 // A failing test lists the last requests of the page.
 import { expect, test } from '../support/fixtures.js';
-import * as env from '../support/env.js';
 import { hideToken, openPreviewModule, previewFrame, withTimeLimit } from '../support/preview.js';
 
 const NAVIGATION_PAGE = 9252;
@@ -16,12 +15,14 @@ const NAME = 'Ada & Grace <3';
 const MESSAGE = '50 % + grüße? #1=x';
 
 let page;
+let workspace;
 let network = [];
 const startedAt = Date.now();
 const elapsed = () => `${((Date.now() - startedAt) / 1000).toFixed(1)}s`;
 
-test.beforeAll(async ({ backendUser }) => {
+test.beforeAll(async ({ backendUser, miniWorkspace }) => {
   page = backendUser.page;
+  workspace = String(miniWorkspace);
   const shorten = (url) => hideToken(url).slice(0, 160);
   page.on('response', (response) => {
     if (response.request().resourceType() === 'document' || /preview\/token/.test(response.url())) {
@@ -72,7 +73,7 @@ const describe = (state) => (state
 /** The frame shows the page `heading` with a token, in the workspace of the user. */
 const shownWithToken = (heading) => (state) => state.heading === heading
   && state.authenticatedBy === 'token'
-  && state.workspace === env.workspace;
+  && state.workspace === workspace;
 
 async function expectShownWithToken(heading) {
   const state = await waitForState(shownWithToken(heading));

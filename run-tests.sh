@@ -4,7 +4,7 @@
 #   ./run-tests.sh                   build the mini site, then all Playwright tests
 #   ./run-tests.sh deploy            only build the mini site
 #   ./run-tests.sh tests [args]      only the Playwright tests; args go to "playwright test",
-#                                    e.g. --grep "Read-only" or --headed
+#                                    e.g. --grep "Read-only", --project "*guards" or --headed
 #   ./run-tests.sh mutation [n]      remove each guard in n copies of core/ and run the PHP and JS tests (slow)
 #
 #   ./run-tests.sh compare [run ...] compare runs test by test, default the last two
@@ -28,22 +28,6 @@ new_results() {
   mkdir -p "$RESULTS"
 }
 
-# The state of the linked core, as a label for the reports: chain, a part of it, base or another commit
-core_label() {
-  local head short line
-  head=$(git -C "$KIT/core" rev-parse HEAD)
-  short=${head:0:7}
-  if [ "$head" = "$TIP" ]; then
-    echo "chain $short"
-  elif [ "$head" = "$BASE" ]; then
-    echo "base $short"
-  elif line=$(grep -m1 " $head " <<< "$CHAIN"); then
-    echo "chain up to $(cut -d' ' -f1 <<< "$line") $short"
-  else
-    echo "core $short"
-  fi
-}
-
 # Writes results/<time>/run.json, which compare and report read
 write_run_json() {
   local checksum=""
@@ -53,7 +37,7 @@ write_run_json() {
   node -e 'const [file, label, core, state, checksum, args] = process.argv.slice(1);
     require("fs").writeFileSync(file, JSON.stringify({ label, core, state, checksum: checksum || null,
       arguments: args, time: new Date().toISOString() }, null, 2) + "\n");' \
-    "$RESULTS/run.json" "$LABEL" "$(git -C "$KIT/core" rev-parse HEAD)" "$(core_label)" "$checksum" "$*"
+    "$RESULTS/run.json" "$LABEL" "$(git -C "$KIT/core" rev-parse HEAD)" "$(RUN_LABEL= node "$KIT/browser/support/run-label.js")" "$checksum" "$*"
 }
 
 # run_dir <name of a run, its folder or "last"> [<n>]: the folder; "last" with n = 2 is the second last run
@@ -78,38 +62,25 @@ run_deploy() {
   grep -E 'Checksum|Warning' "$RESULTS/deploy.log"
 }
 
-# run_playwright <name> <user> <workspace> <arguments of playwright test>
-# Puts <user> into <workspace> and runs the tests as that user. Log and HTML report: results/<time>/<name>.
-run_playwright() {
-  local name=$1 user=$2 workspace=$3
-  shift 3
-  local log=$RESULTS/$name.log
-  typo3 preview:minisite:workspace "$user" "$workspace" > /dev/null
-  if (cd "$KIT/browser" && MINI_USER=$user MINI_WORKSPACE=$workspace REPORT_DIR=$RESULTS/$name \
-      RUN_NAME="$LABEL · $name" npx playwright test --pass-with-no-tests "$@") > "$log" 2>&1; then
-    echo "PASS  $name: $(summary "$log")"
+# All Playwright tests in one run: the projects guards, admin-live and editor-workspace of
+# browser/playwright.config.js, one after the other. Each project logs its users in and puts them
+# into its workspace itself. Log, HTML report, results.json and blob report go to results/<time>/.
+run_tests() {
+  LABEL=$(node "$KIT/browser/support/run-label.js")
+  write_run_json "$@"
+  echo "Run: $LABEL"
+  if (cd "$KIT/browser" && REPORT_DIR=$RESULTS RUN_LABEL=$LABEL \
+      npx playwright test --pass-with-no-tests "$@") > "$RESULTS/tests.log" 2>&1; then
+    echo "PASS  $(summary "$RESULTS/tests.log")"
   else
     failed=1
-    echo "FAIL  $name: $(summary "$log")"
-    grep -E '^\s+✘' "$log" | head -10
+    echo "FAIL  $(summary "$RESULTS/tests.log")"
+    grep -E '^\s+✘' "$RESULTS/tests.log" | head -15
   fi
 }
 
 summary() {
   grep -E '^\s+[0-9]+ (passed|failed|flaky|skipped|did not run)' "$1" | tr -s ' ' | paste -sd, -
-}
-
-# guards logs in as editor and admin itself, with both in the live workspace. interaction and compare
-# run as admin in the live workspace and as editor in the workspace of the mini site.
-run_tests() {
-  LABEL=${RUN_LABEL:-$(core_label)}
-  write_run_json "$@"
-  echo "Run: $LABEL"
-  typo3 preview:minisite:workspace admin 0 > /dev/null
-  run_playwright guards editor 0 tests/guards.spec.js "$@"
-  run_playwright admin-live admin 0 tests/interaction.spec.js tests/compare.spec.js "$@"
-  run_playwright editor-workspace editor 9200 tests/interaction.spec.js tests/compare.spec.js "$@"
-  typo3 preview:minisite:workspace editor 0 > /dev/null
 }
 
 # compare [run ...]: a page with one line per test and one column per run
@@ -132,8 +103,8 @@ run_report() {
   out=$KIT/results/report-$(date +%Y-%m-%d-%H%M%S)
   for run in "${@:-last}"; do
     dir=$(run_dir "$run")
-    for zip in "$dir"/*/blob/*.zip; do
-      [ -f "$zip" ] && cp "$zip" "$blobs/$(basename "$dir")-$(basename "$(dirname "$(dirname "$zip")")").zip"
+    for zip in "$dir"/blob/*.zip "$dir"/*/blob/*.zip; do
+      [ -f "$zip" ] && cp "$zip" "$blobs/$(basename "$dir")-$(basename "$zip")"
     done
   done
   (cd "$KIT/browser" && PLAYWRIGHT_HTML_OUTPUT_DIR=$out PLAYWRIGHT_HTML_OPEN=never \

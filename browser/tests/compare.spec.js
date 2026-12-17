@@ -1,7 +1,7 @@
 // The preview with a token has to show the same as the preview with the backend cookie.
 // The mini site has the same pages twice: below root 9200 on its own host (preview with a token) and below
 // root 9300 on the host of the backend (preview with the cookie). Page 9200+n is compared with page 9300+n.
-// The user is MINI_USER in the workspace MINI_WORKSPACE (run-tests.sh switches it).
+// The user and the workspace come from the project in playwright.config.js.
 import { expect, test } from '../support/fixtures.js';
 import * as env from '../support/env.js';
 import { TOKEN_PARAMETER, openPreviewModule, poll } from '../support/preview.js';

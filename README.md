@@ -163,7 +163,8 @@ typo3 preview:minisite:workspace editor 0
 ```
 
 Building the website again puts both users back into the live
-workspace.
+workspace. The tests do not need this: each Playwright project puts its
+users into its workspace itself.
 
 ## Run the tests
 
@@ -183,38 +184,51 @@ The tests use the Playwright test runner (`@playwright/test`):
   same. Values that differ by design are left out, for example how the
   request was authenticated; that a token can only read and that its
   page is not cached is checked on its own.
-- `browser/support/`: login fixtures, the token request and helpers for
-  the Preview module.
+- `browser/support/`: login fixtures, the token request, helpers for the
+  Preview module, the label of a run and the reporter for `compare`.
 
-`./run-tests.sh tests` runs them in three runs: `guards` as editor and
-admin in the live workspace, then `interaction` and `compare` as admin
-in the live workspace (`admin-live`) and as editor in the workspace of
-the mini site (`editor-workspace`). It puts the users into these
-workspaces itself. Arguments go to `playwright test`:
+`browser/playwright.config.js` runs them in three projects, one after
+the other, 182 tests in all:
+
+| Project | Users and workspace | Tests |
+|---|---|---|
+| `guards` | editor, and admin for "Read-only", live | `guards.spec.js` |
+| `admin-live` | admin, live | `interaction.spec.js`, `compare.spec.js` |
+| `editor-workspace` | editor, workspace 9200 | `interaction.spec.js`, `compare.spec.js` |
+
+Each project logs its users in and switches them into its workspace
+through the workspace selector of the backend (AJAX route
+`workspace_switch`), so the projects run in any order and alone. The
+choice is stored with the user: after a run, editor is in workspace
+9200. The project names start with the label of the run, for example
+`chain 24fc314 · guards`.
+
+`./run-tests.sh tests` runs all projects in one `playwright test`.
+Arguments go to `playwright test`:
 
 ```bash
 ./run-tests.sh tests --grep "The token itself"
+./run-tests.sh tests --project "*editor-workspace"
 ./run-tests.sh tests --grep "#redirect" --headed
 ```
 
-Or directly, for one file:
+Or directly, for example from an editor with the Playwright extension:
 
 ```bash
 . lib/common.sh         # sets BACKEND_URL and TOKEN_SITE_URL
 cd browser
+npx playwright test
 npx playwright test tests/guards.spec.js --grep "Answer"
-MINI_USER=editor MINI_WORKSPACE=9200 npx playwright test tests/interaction.spec.js
-npx playwright show-report results/<time>/guards/report
+npx playwright show-report
 ```
 
 | Variable | Meaning |
 |---|---|
 | `BACKEND_URL` | Address of the backend host, without a path |
 | `TOKEN_SITE_URL` | Address of the second host, without a path |
-| `MINI_USER` | User for `interaction` and `compare`, default `admin` |
-| `MINI_WORKSPACE` | Workspace this user is in, `0` (default) or `9200` |
 | `MINI_PASSWORD` | Default `#Password1` |
-| `REPORT_DIR` | Folder for the HTML report and the traces of failed tests |
+| `RUN_LABEL` | Name of the run instead of the one from `core.lock` |
+| `REPORT_DIR` | Folder for the reports; `run-tests.sh` sets `results/<time>` |
 
 The tests run one after the other in one worker, as they share the
 instance and its users. A failed test keeps a Playwright trace; the
@@ -230,14 +244,13 @@ change of the container network breaks running requests.
 ## Look at the results
 
 Each run of `./run-tests.sh` or `./run-tests.sh tests` writes
-`results/<time>/`: a log, an HTML report, `results.json` and a blob
-report for each of `guards`, `admin-live` and `editor-workspace`, and
-`run.json` with the label of the run, the core commit, the checksum of
-the mini site (if it was built in this run) and the arguments. The label
-comes from `core.lock`: `chain 24fc314`, `chain up to 98326 …`,
-`base 271138e` or `core <commit>`; `RUN_LABEL` sets another one. It
-names the run in all reports, together with the case, for example
-`base 271138e · guards`.
+`results/<time>/`: `tests.log`, the HTML report in `report/`, the blob
+report in `blob/`, `tests.json` (one entry per test, for `compare`),
+the traces of failed tests in `artifacts/`, and `run.json` with the
+label of the run, the core commit, the checksum of the mini site (if it
+was built in this run) and the arguments. The label comes from
+`core.lock`: `chain 24fc314`, `chain up to 98326 …`, `base 271138e` or
+`core <commit>`; `RUN_LABEL` sets another one.
 
 ```bash
 ./run-tests.sh compare                      # the last two runs
