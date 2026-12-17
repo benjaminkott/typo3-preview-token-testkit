@@ -11,6 +11,8 @@ export const MUTATIONS = [
   { name: "backend: token for another origin goes to the page", file: FRAME, from: "address !== null && new URL(address).origin !== origin", to: "address === 'never'" },
   { name: "backend: denied page loads again and again", file: FRAME, from: "this.recoveries.has(address.href)", to: "this.recoveries.has('never')" },
   { name: "backend: answer readable for any page", file: FRAME, from: "address, opened: false }, origin)", to: "address, opened: false }, '*')" },
+  { name: "backend: no limit on token requests", file: FRAME, from: "this.answeredRequests.length >= tokenRequestLimit", to: "this.answeredRequests.length >= tokenRequestLimit * 1000" },
+  { name: "backend: several token requests at once", file: FRAME, from: "this.requestPending = true;", to: "this.requestPending = false;" },
   { name: "backend: address with token handed on", file: FRAME, from: "address = withoutToken(new URL(value))", to: "address = new URL(value)" },
   { name: "page: answer of another window", file: NAVIGATION, from: "event.source !== window.parent", to: "event.source === undefined" },
   { name: "page: answer of another origin", file: NAVIGATION, from: "event.origin !== this.backendOrigin", to: "event.origin === 'never'" },

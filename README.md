@@ -489,8 +489,8 @@ address cannot be reached, each redirect waits for the timeout.
 
 ## Check that the tests cover the guards
 
-`mutation/mutations-php.mjs` lists 86 places in PHP where the chain
-protects the preview, `mutation/mutations-js.mjs` 12 places in
+`mutation/mutations-php.mjs` lists 92 places in PHP where the chain
+protects the preview, `mutation/mutations-js.mjs` 14 places in
 TypeScript, each with the code that removes the guard and the tests that
 belong to it. `mutation/mutate.mjs` changes the code, runs these tests,
 and restores the file. A guard is covered if a test fails.

@@ -52,6 +52,8 @@ const COOKIE_SCOPE = `${SYSEXT}/core/Classes/Http/CookieScope.php`;
 const ISSUER = `${SYSEXT}/backend/Classes/Preview/PreviewTokenIssuer.php`;
 const TOKEN_CONTROLLER = `${SYSEXT}/backend/Classes/Controller/PreviewTokenController.php`;
 const PAGE_CONTROLLER = `${SYSEXT}/backend/Classes/Controller/PreviewPageController.php`;
+const PAGE_TEMPLATE = `${SYSEXT}/backend/Resources/Private/Templates/PreviewPage/Show.fluid.html`;
+const AJAX_ROUTES = `${SYSEXT}/backend/Configuration/Backend/AjaxRoutes.php`;
 const AUTHENTICATOR = `${SYSEXT}/frontend/Classes/Middleware/PreviewTokenAuthenticator.php`;
 const TOKEN_USER = `${SYSEXT}/frontend/Classes/Authentication/PreviewTokenUserAuthentication.php`;
 const PAGE_PERMISSIONS = `${SYSEXT}/frontend/Classes/Middleware/PreviewTokenPagePermissions.php`;
@@ -101,6 +103,8 @@ export const MUTATIONS = [
   // Where it may be used
   { name: "window or foreign website", file: REQUEST_CHECK, from: "in_array(PreviewRequestKind::fromRequest($request), [PreviewRequestKind::Window, PreviewRequestKind::Other], true)", to: "false", tests: "FE" },
   { name: "foreign website only", file: REQUEST_CHECK, from: "[PreviewRequestKind::Window, PreviewRequestKind::Other]", to: "[PreviewRequestKind::Window]", tests: "FE" },
+  { name: "window leaves the token valid", file: AUTHENTICATOR, from: "$this->tokenService->redeem(is_string($value) ? $value : '');\n            } catch", to: "} catch", tests: "FE" },
+  { name: "token opens another page by its ID in the query", file: TOKEN, from: "\n            && $this->getPageArguments($uri) === $this->getPageArguments($issuedUri)", to: "", tests: "UN FE" },
   { name: "window keeps the token in its address", file: AUTHENTICATOR, from: "PreviewRequestKind::fromRequest($request) === PreviewRequestKind::Window", to: "false", tests: "FE" },
   { name: "cross-site fetch counts as own request", file: REQUEST_KIND, from: "=== 'same-origin' ? self::Subresource : self::Other", to: "!== '' ? self::Subresource : self::Other", tests: "UN FE" },
   { name: "frameset counts as window", file: REQUEST_KIND, from: "in_array($destination, ['', 'frame'], true)", to: "false", tests: "UN FE" },
@@ -131,6 +135,7 @@ export const MUTATIONS = [
   { name: "preview without frame-ancestors where the site sends no header", file: AUTHENTICATOR, from: "$response = $response->withoutHeader('X-Frame-Options');", to: "if (!$response->hasHeader('X-Frame-Options')) { return $response; } $response = $response->withoutHeader('X-Frame-Options');", tests: "FE" },
   { name: "frame-ancestors in the policy of the site", file: AUTHENTICATOR, from: "new UriValue($token->backendOrigin))", to: "new UriValue('*'))", tests: "FE" },
   { name: "redirect to a foreign host gets a token", file: AUTHENTICATOR, from: "!$hosts->allowsUri($location)", to: "false", tests: "FE" },
+  { name: "answer without redirect status gets a token", file: AUTHENTICATOR, from: "$status < 300 || $status > 399 || ", to: "", tests: "FE" },
   { name: "redirect is sent as the browser may misread it", file: AUTHENTICATOR, from: "!$response->hasHeader('Location')", to: "true", tests: "FE" },
   { name: "script without preview", file: NAVIGATION_SCRIPT, from: "!$token instanceof PreviewToken", to: "false", tests: "FE" },
   { name: "navigation script in a fetched page", file: NAVIGATION_SCRIPT, from: "!in_array(PreviewRequestKind::fromRequest($request), [PreviewRequestKind::Frame, PreviewRequestKind::Unknown], true)", to: "false", tests: "FE" },
@@ -145,8 +150,11 @@ export const MUTATIONS = [
   { name: "ajax: address on the backend host", file: TOKEN_CONTROLLER, from: "if ($this->isOnHostOfBackend($request, $address))", to: "if (false)", tests: "BE" },
   { name: "ajax: simulation chosen by the page", file: TOKEN_CONTROLLER, from: "is_string($query[$name] ?? null) ? $query[$name] : null);", to: "is_string($query[$name] ?? null) ? $query[$name] : \\TYPO3\\CMS\\Core\\Utility\\GeneralUtility::explodeUrl2Array($address->getQuery())[$name] ?? null);", tests: "BE" },
   { name: "page: open redirect", file: PAGE_CONTROLLER, from: "!is_string($hmac) || !$this->hashService->validateHmac($url, 'backend-preview-url', $hmac)", to: "false", tests: "BE" },
-  { name: "page: Cache-Control", file: PAGE_CONTROLLER, from: "            ->withHeader('Cache-Control', 'private, no-store')\n", to: "", tests: "BE" },
-  { name: "page: Referrer-Policy", file: PAGE_CONTROLLER, from: "\n            ->withHeader('Referrer-Policy', 'no-referrer')", to: "", tests: "BE" },
+  { name: "page: Cache-Control", file: PAGE_CONTROLLER, from: "->withHeader('Cache-Control', 'private, no-store')", to: "", tests: "BE" },
+  { name: "page: frame without sandbox", file: PAGE_TEMPLATE, from: / sandbox="[^"]*"/, to: "", tests: "BE" },
+  { name: "page: frame may navigate the window", file: PAGE_TEMPLATE, from: "allow-scripts\"", to: "allow-scripts allow-top-navigation\"", tests: "BE" },
+  { name: "ajax: token requests keep the session alive", file: AJAX_ROUTES, from: "keep the session alive\n        'parameters' => [\n            'skipSessionUpdate' => 1,", to: "keep the session alive\n        'parameters' => [\n            'skipSessionUpdate' => 0,", tests: "BE" },
+  { name: "ajax: preview address built outside the web mounts", file: TOKEN_CONTROLLER, from: "$pageId < 1 || $backendUser->isInWebMount($pageId) === null", to: "false", tests: "BE" },
   { name: "cookie scope: host that ends like the domain", file: COOKIE_SCOPE, from: "str_ends_with($host, '.' . $domain)", to: "str_ends_with($host, $domain)", tests: "UN" },
   { name: "cookie scope: subdomain of a host-only cookie", file: COOKIE_SCOPE, from: "if ($this->hostOnly)", to: "if (false)", tests: "UN" },
   { name: "cookie scope: path that starts alike", file: COOKIE_SCOPE, from: "return $path[strlen($this->path)] === '/';", to: "return true;", tests: "UN" },

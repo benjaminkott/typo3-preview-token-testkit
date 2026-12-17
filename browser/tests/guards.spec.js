@@ -149,6 +149,10 @@ test.describe('Only for its address', about('A token is bound to the address it 
     'the German page': `${env.site}/mini/de/pages`,
     'another host': `${env.backend}/mini/pages/hidden`,
   };
+  test('token used for another page by its id in the query', checks('On its own address with &id=9215 (another hidden page of the site, which the page router prefers to the path) the token gets 403.'), async ({ editor, visitor }) => {
+    expect((await visit(visitor, `${await validToken(editor)}&id=9215`)).status).toBe(403);
+  });
+
   for (const [name, address] of Object.entries(otherAddresses)) {
     test(`token used on ${name}`, checks(`On ${name} (${new URL(address).host}${new URL(address).pathname}) the token gets 403.`), async ({ editor, visitor }) => {
       const query = new URL(await validToken(editor)).search;
@@ -163,6 +167,12 @@ test.describe('Only in the frame of the backend', about('A token works only when
     expect(answer.status).toBe(303);
     expect(answer.headers.location).toBe(hidden);
     expect(answer.headers['referrer-policy']).toBe('no-referrer');
+  });
+
+  test('opened in a window: the token is used up', checks('After the redirect of a window, the same token in a frame gets 403, so an address from a log or the history is worth nothing.'), async ({ editor, visitor }) => {
+    const token = await validToken(editor);
+    expect((await visit(visitor, token, IN_WINDOW)).status).toBe(303);
+    expect((await visit(visitor, token)).status).toBe(403);
   });
 
   for (const [name, headers] of Object.entries(NOT_A_FRAME)) {
