@@ -1,0 +1,13 @@
+{
+  "name": "typo3-preview-token-probes",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "guards": "node run.mjs guards",
+    "compare": "node run.mjs compare",
+    "interaction": "node run.mjs interaction"
+  },
+  "dependencies": {
+    "playwright": "^1.66.0"
+  }
+}

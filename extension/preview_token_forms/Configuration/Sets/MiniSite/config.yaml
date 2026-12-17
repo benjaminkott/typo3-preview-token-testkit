@@ -1,0 +1,4 @@
+name: bk2k/preview-mini-site
+label: Preview mini site
+dependencies:
+  - typo3/fluid-styled-content

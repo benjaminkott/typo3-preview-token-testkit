@@ -1,0 +1,21 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
+<p>Every way to the next page. The target is always the page “Hidden” unless the label says something else.</p>
+<ul>
+<li><f:link.page pageUid="{hidden}" id="link">Link</f:link.page></li>
+<li><f:link.page pageUid="{hidden}" section="anchor" id="link-anchor">Link with an anchor</f:link.page></li>
+<li><a href="#anchor" id="anchor-only">Anchor on this page</a></li>
+<li><f:link.page pageUid="{shortcut}" id="shortcut">Shortcut that redirects to Hidden</f:link.page></li>
+<li><a href="{redirect}" id="redirect-record">Redirect record to the address of Hidden</a></li>
+<li><a href="{redirectVisible}" id="redirect-visible">Redirect record to the page Visible</a></li>
+<li><f:link.page pageUid="{hidden}" target="_top" id="link-top">Link with target _top</f:link.page></li>
+<li><f:link.page pageUid="{hidden}" target="_blank" id="link-blank">Link in a new tab</f:link.page></li>
+<li><a href="{otherHost}" id="other-host">Hidden page on the other host</a></li>
+<li><a href="https://example.com/" id="external">Another website</a></li>
+<li><button type="button" id="script" data-href="{f:uri.page(pageUid: hidden)}" onclick="location.assign(this.dataset.href)">Script: location.assign()</button></li>
+<li><button type="button" id="script-replace" data-href="{f:uri.page(pageUid: hidden)}" onclick="location.replace(this.dataset.href)">Script: location.replace()</button></li>
+<li><button type="button" id="script-form" data-href="{f:uri.page(pageUid: hidden)}" onclick="const f=document.createElement('form');f.action=this.dataset.href;document.body.append(f);f.submit()">Script: form.submit() with GET</button></li>
+<li><button type="button" id="reload" onclick="location.reload()">Script: reload</button></li>
+<li><button type="button" id="back" onclick="history.back()">Script: back</button></li>
+</ul>
+<p id="anchor">Anchor</p>
+</html>

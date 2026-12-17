@@ -1,0 +1,8 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
+<f:if condition="{name}"><f:render partial="Values" arguments="{label: 'GET', name: name, topic: topic, message: message}" /></f:if>
+<h3>GET</h3>
+<f:form id="get" action="show" method="get">
+    <f:render partial="Fields" />
+    <f:form.submit value="Send with GET" />
+</f:form>
+</html>

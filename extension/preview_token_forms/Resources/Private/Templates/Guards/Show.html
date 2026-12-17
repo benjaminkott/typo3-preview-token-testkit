@@ -1,0 +1,6 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
+<p>This plugin tries to write with the backend user of the preview. With a token each line has to say “denied” or “no effect”, with the cookie “WRITTEN”. All changes are undone.</p>
+<f:if condition="{results}"><f:else><p>No backend user, so there is nothing to try.</p></f:else></f:if>
+<ul><f:for each="{results}" as="result" key="name"><li>{name}: <b>{result}</b></li></f:for></ul>
+<script type="application/json" id="guards"><f:format.raw>{json}</f:format.raw></script>
+</html>

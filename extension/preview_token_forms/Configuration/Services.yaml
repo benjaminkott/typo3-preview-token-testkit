@@ -1,0 +1,11 @@
+services:
+  _defaults:
+    autowire: true
+    autoconfigure: true
+    public: false
+
+  Bk2k\PreviewTokenForms\:
+    resource: '../Classes/*'
+
+  Bk2k\PreviewTokenForms\Debug\DebugPanel:
+    public: true

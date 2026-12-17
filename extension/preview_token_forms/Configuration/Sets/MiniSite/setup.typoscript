@@ -1,0 +1,33 @@
+page = PAGE
+page.10 = PAGEVIEW
+page.10 {
+  paths.10 = EXT:preview_token_forms/Resources/Private/PageView/
+  variables {
+    workspace = TEXT
+    workspace.data = context:workspace:id
+    user = TEXT
+    user.data = context:backend.user:username
+    today = TEXT
+    today.data = context:date:iso
+  }
+  dataProcessing {
+    10 = menu
+    10.levels = 3
+    10.expandAll = 1
+    10.as = mainMenu
+    20 = menu
+    20.special = rootline
+    20.special.range = 0|-1
+    20.as = breadcrumb
+    30 = language-menu
+    30.as = languageMenu
+    40 = database-query
+    40.table = tt_content
+    40.select.orderBy = sorting
+    40.as = elements
+  }
+}
+
+# The panel must never come from the page cache
+page.20 = USER_INT
+page.20.userFunc = Bk2k\PreviewTokenForms\Debug\DebugPanel->render
