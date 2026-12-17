@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test runs compared</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --page: #f6f6f7;
+    --surface: #ffffff;
+    --text: #1b1b1b;
+    --muted: #6b6b6b;
+    --hairline: #e7e7e7;
+    --border: rgba(11, 11, 11, 0.10);
+    --accent: #2f5fd0;
+    --good: #0aac23;
+    --good-tint: rgba(10, 172, 35, 0.10);
+    --critical: #dc3c3d;
+    --critical-tint: rgba(220, 60, 61, 0.10);
+    --warning: #fbb315;
+    --warning-tint: rgba(251, 179, 21, 0.16);
+    --neutral: #9a9a9a;
+    --neutral-tint: rgba(128, 128, 128, 0.10);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #121212;
+      --surface: #191919;
+      --text: #ececec;
+      --muted: #9a9a9a;
+      --hairline: #303030;
+      --border: rgba(255, 255, 255, 0.10);
+      --accent: #8fb0ff;
+      --good-tint: rgba(10, 172, 35, 0.18);
+      --critical-tint: rgba(220, 60, 61, 0.20);
+      --warning-tint: rgba(251, 179, 21, 0.18);
+      --neutral-tint: rgba(128, 128, 128, 0.16);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .page { max-width: 1280px; margin: 0 auto; padding: 32px 24px 64px; }
+  a { color: var(--accent); }
+  code { font-family: var(--mono); font-size: 12.5px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .subtitle { color: var(--muted); margin: 0 0 24px; }
+
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .tile { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+  .tile .value { font-size: 28px; font-weight: 650; font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 8px; }
+  .tile .caption { color: var(--muted); font-size: 13px; }
+
+  .runs { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; margin-bottom: 24px; }
+  .run { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+  .run h2 { font-size: 16px; margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
+  .letter { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: var(--text); color: var(--surface); font-size: 13px; font-weight: 700; flex: none; }
+  .run dl { display: grid; grid-template-columns: 88px 1fr; gap: 3px 12px; margin: 12px 0 0; font-size: 13px; }
+  .run dt { color: var(--muted); }
+  .run dd { margin: 0; overflow-wrap: anywhere; }
+  .meter { display: flex; gap: 2px; height: 8px; margin: 4px 0 8px; }
+  .meter span { border-radius: 4px; min-width: 4px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+
+  .toolbar { position: sticky; top: 0; z-index: 2; background: var(--page); padding: 10px 0; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+  .segmented { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface); }
+  .segmented button { border: 0; background: none; color: var(--text); font: inherit; padding: 6px 12px; cursor: pointer; }
+  .segmented button + button { border-left: 1px solid var(--border); }
+  .segmented button[aria-pressed="true"] { background: var(--text); color: var(--surface); }
+  .chips { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+  .chips button { border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 999px; cursor: pointer; }
+  .chips button[aria-pressed="false"] { color: var(--muted); text-decoration: line-through; }
+  .search { margin-left: auto; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; min-width: 240px; }
+
+  .columns, .row { display: grid; grid-template-columns: minmax(0, 1fr) repeat(var(--runs), 150px); gap: 0 8px; align-items: start; }
+  .columns { position: sticky; top: 52px; z-index: 1; background: var(--page); color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; padding: 6px 14px; border-bottom: 1px solid var(--hairline); }
+  .columns span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .case > h2 { font-size: 15px; margin: 22px 0 8px; display: flex; align-items: baseline; gap: 8px; }
+  .case > h2 small { color: var(--muted); font-weight: 400; font-size: 13px; }
+  details.group { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; margin-bottom: 8px; overflow: hidden; }
+  details.group > summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: minmax(0, 1fr) repeat(var(--runs), 150px); gap: 0 8px; align-items: center; padding: 10px 14px; font-weight: 600; }
+  details.group > summary::-webkit-details-marker { display: none; }
+  details.group > summary .name::before { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 10px 2px 2px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); transition: transform .15s; }
+  details.group[open] > summary .name::before { transform: rotate(45deg); }
+  .pill { margin-left: 8px; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--critical-tint); }
+  .group-count { font-weight: 400; font-size: 13px; color: var(--muted); display: inline-flex; align-items: center; gap: 5px; }
+
+  .row { padding: 7px 14px; border-top: 1px solid var(--hairline); }
+  .row.different { box-shadow: inset 3px 0 0 var(--critical); }
+  .title { min-width: 0; overflow-wrap: anywhere; }
+  .title button { all: unset; cursor: pointer; }
+  .title button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .title .more { color: var(--muted); font-size: 12px; margin-left: 6px; }
+  .status { display: flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 6px; font-size: 13px; }
+  .status a { color: var(--text); text-decoration: none; }
+  .status a:hover { text-decoration: underline; }
+  .status .time { color: var(--muted); font-size: 12px; margin-left: auto; font-variant-numeric: tabular-nums; }
+  .status.passed { background: var(--good-tint); }
+  .status.failed { background: var(--critical-tint); }
+  .status.flaky { background: var(--warning-tint); }
+  .status.skipped, .status.not-run { background: var(--neutral-tint); color: var(--muted); }
+  .icon { width: 14px; height: 14px; flex: none; }
+  .details { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; margin-top: 8px; }
+  .details[hidden] { display: none; }
+  .message { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--page); }
+  .message h3 { margin: 0 0 6px; font-size: 12px; display: flex; align-items: center; gap: 6px; }
+  .message pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); font-size: 12px; }
+  .empty { text-align: center; color: var(--muted); padding: 48px 0; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Test runs compared</h1>
+  <p class="subtitle" id="subtitle"></p>
+  <section class="tiles" id="tiles"></section>
+  <section class="runs" id="runs"></section>
+  <div class="toolbar">
+    <div class="segmented" id="modes" role="group" aria-label="Show"></div>
+    <div class="chips" id="cases" role="group" aria-label="Cases"></div>
+    <input class="search" id="search" type="search" placeholder="Search tests" aria-label="Search tests">
+  </div>
+  <div class="columns" id="columns"></div>
+  <main id="groups"></main>
+</div>
+<script>
+  const data = /*DATA*/null;
+  const runs = data.runs;
+  document.documentElement.style.setProperty('--runs', runs.length);
+
+  const escape = (text) => String(text ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const ICONS = {
+    passed: '<path d="M3 8.5l3 3 7-7" fill="none" stroke="var(--good)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
+    failed: '<path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="var(--critical)" stroke-width="2.2" stroke-linecap="round"/>',
+    flaky: '<path d="M8 2.5l6 11H2z" fill="var(--warning)"/><path d="M8 6.5v3.5" stroke="#0b0b0b" stroke-width="1.6" stroke-linecap="round"/>',
+    skipped: '<path d="M4 8h8" stroke="var(--neutral)" stroke-width="2.2" stroke-linecap="round"/>',
+    'not run': '<circle cx="8" cy="8" r="5" fill="none" stroke="var(--neutral)" stroke-width="1.6" stroke-dasharray="2.5 2"/>',
+  };
+  const icon = (status) => `<svg class="icon" viewBox="0 0 16 16" aria-hidden="true">${ICONS[status] ?? ICONS['not run']}</svg>`;
+  const COLORS = { passed: 'var(--good)', failed: 'var(--critical)', flaky: 'var(--warning)', skipped: 'var(--neutral)' };
+  const seconds = (ms) => (ms == null ? '' : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
+  const differs = (row) => new Set(row.results.map((result) => result.status)).size > 1;
+  const failing = (row) => row.results.some((result) => result.status !== 'passed');
+
+  // Header, tiles and run cards
+  const different = data.rows.filter(differs);
+  document.getElementById('subtitle').textContent =
+    `${runs.length} runs, ${data.rows.length} tests · written ${new Date(data.generated).toLocaleString()}`;
+  const tiles = [
+    { value: data.rows.length, caption: 'tests' },
+    { value: data.rows.length - different.length, caption: 'same result in all runs' },
+    { value: different.length, caption: 'different', icon: different.length ? 'failed' : 'passed' },
+  ];
+  if (runs.length === 2) {
+    const only = (a, b) => different.filter((row) => row.results[a].status === 'passed' && row.results[b].status !== 'passed').length;
+    tiles.push({ value: only(0, 1), caption: `passed only in A · ${runs[0].label}` });
+    tiles.push({ value: only(1, 0), caption: `passed only in B · ${runs[1].label}` });
+  }
+  document.getElementById('tiles').innerHTML = tiles.map((tile) => `
+    <div class="tile"><div class="value">${tile.icon ? icon(tile.icon) : ''}${tile.value}</div><div class="caption">${escape(tile.caption)}</div></div>`).join('');
+
+  document.getElementById('runs').innerHTML = runs.map((run) => {
+    const total = Object.values(run.counts).reduce((sum, n) => sum + n, 0) || 1;
+    const parts = Object.entries(run.counts).filter(([, n]) => n > 0);
+    return `
+    <article class="run">
+      <h2><span class="letter">${run.letter}</span>${escape(run.label)}</h2>
+      <div class="meter" role="img" aria-label="${parts.map(([status, n]) => `${n} ${status}`).join(', ')}">
+        ${parts.map(([status, n]) => `<span title="${n} ${status}" style="flex:${n / total};background:${COLORS[status]}"></span>`).join('')}
+      </div>
+      <div class="legend">${parts.map(([status, n]) => `<span>${icon(status)}${n} ${status}</span>`).join('')}</div>
+      <dl>
+        <dt>Run</dt><dd>${escape(run.name)}${run.time ? ` · ${escape(new Date(run.time).toLocaleString())}` : ''}</dd>
+        <dt>Core</dt><dd><code title="${escape(run.core)}">${escape((run.core ?? '?').slice(0, 12))}</code>${run.state && run.state !== run.label ? ` · ${escape(run.state)}` : ''}</dd>
+        <dt>Mini site</dt><dd>${run.checksum ? `<code>${escape(run.checksum)}</code>` : 'not built in this run'}</dd>
+        <dt>Arguments</dt><dd>${run.arguments ? `<code>${escape(run.arguments)}</code>` : '–'}</dd>
+        <dt>Reports</dt><dd>${Object.entries(run.reports).map(([name, link]) => `<a href="${escape(link)}">${escape(name)}</a>`).join(' · ')}</dd>
+      </dl>
+    </article>`;
+  }).join('');
+
+  document.getElementById('columns').innerHTML = `<span>Test</span>${runs.map((run) => `<span title="${escape(run.label)}">${run.letter} · ${escape(run.label)}</span>`).join('')}`;
+
+  // Filters
+  const modes = [
+    { id: 'different', label: 'Different', count: different.length, show: differs },
+    { id: 'failing', label: 'Failing somewhere', count: data.rows.filter(failing).length, show: failing },
+    { id: 'all', label: 'All', count: data.rows.length, show: () => true },
+  ];
+  const state = { mode: different.length ? 'different' : 'all', cases: new Set(Object.keys(data.cases)), search: '' };
+  const caseNames = [...new Set(data.rows.map((row) => row.case))];
+  caseNames.forEach((name) => state.cases.add(name));
+
+  function renderControls() {
+    document.getElementById('modes').innerHTML = modes.map((mode) =>
+      `<button type="button" data-mode="${mode.id}" aria-pressed="${state.mode === mode.id}">${mode.label} (${mode.count})</button>`).join('');
+    document.getElementById('cases').innerHTML = caseNames.map((name) =>
+      `<button type="button" data-case="${escape(name)}" aria-pressed="${state.cases.has(name)}">${escape(name)}</button>`).join('');
+  }
+  document.getElementById('modes').addEventListener('click', (event) => {
+    const mode = event.target.closest('button')?.dataset.mode;
+    if (mode) { state.mode = mode; render(); }
+  });
+  document.getElementById('cases').addEventListener('click', (event) => {
+    const name = event.target.closest('button')?.dataset.case;
+    if (!name) return;
+    state.cases.has(name) ? state.cases.delete(name) : state.cases.add(name);
+    render();
+  });
+  document.getElementById('search').addEventListener('input', (event) => {
+    state.search = event.target.value.toLowerCase();
+    render();
+  });
+
+  // Groups: a section per case, a box per file and describe block
+  const cell = (result) => `
+    <div class="status ${result.status.replace(' ', '-')}">${icon(result.status)}
+      ${result.link ? `<a href="${escape(result.link)}" title="Open in the report of the run">${escape(result.status)}</a>` : escape(result.status)}
+      <span class="time">${seconds(result.duration)}</span>
+    </div>`;
+  const rowHtml = (row, index) => {
+    const messages = row.results.map((result, i) => ({ result, run: runs[i] })).filter(({ result }) => result.message);
+    const title = messages.length
+      ? `<button type="button" aria-expanded="false" aria-controls="d${index}">${escape(row.title)}<span class="more">error ▾</span></button>`
+      : escape(row.title);
+    return `
+      <div class="row${differs(row) ? ' different' : ''}">
+        <div class="title">${title}</div>${row.results.map(cell).join('')}
+        ${messages.length ? `<div class="details" id="d${index}" hidden>${messages.map(({ result, run }) => `
+          <div class="message"><h3><span class="letter">${run.letter}</span>${escape(run.label)} ${icon(result.status)}</h3><pre>${escape(result.message)}</pre></div>`).join('')}
+        </div>` : ''}
+      </div>`;
+  };
+  const counts = (rows, index) => {
+    const passed = rows.filter((row) => row.results[index].status === 'passed').length;
+    return `<span class="group-count">${icon(passed === rows.length ? 'passed' : 'failed')}${runs[index].letter} ${passed}/${rows.length}</span>`;
+  };
+
+  function render() {
+    renderControls();
+    const show = modes.find((mode) => mode.id === state.mode).show;
+    const visible = data.rows
+      .map((row, index) => ({ row, index }))
+      .filter(({ row }) => state.cases.has(row.case) && show(row)
+        && `${row.case} ${row.file} ${row.describe} ${row.title}`.toLowerCase().includes(state.search));
+    const html = [];
+    for (const name of caseNames) {
+      const inCase = visible.filter(({ row }) => row.case === name);
+      if (inCase.length === 0) continue;
+      html.push(`<section class="case"><h2>${escape(name)} <small>${escape(data.cases[name] ?? '')}</small></h2>`);
+      const groups = Map.groupBy(inCase, ({ row }) => [row.file, row.describe].filter(Boolean).join(' › '));
+      for (const [group, entries] of groups) {
+        const rows = entries.map(({ row }) => row);
+        const differentHere = rows.filter(differs).length;
+        html.push(`
+          <details class="group" open>
+            <summary><span class="name">${escape(group)}${differentHere ? `<span class="pill">${differentHere} different</span>` : ''}</span>${runs.map((_, i) => counts(rows, i)).join('')}</summary>
+            ${entries.map(({ row, index }) => rowHtml(row, index)).join('')}
+          </details>`);
+      }
+      html.push('</section>');
+    }
+    document.getElementById('groups').innerHTML = html.join('') || '<p class="empty">No test matches the filters.</p>';
+  }
+  document.getElementById('groups').addEventListener('click', (event) => {
+    const button = event.target.closest('.title button');
+    if (!button) return;
+    const details = document.getElementById(button.getAttribute('aria-controls'));
+    details.hidden = !details.hidden;
+    button.setAttribute('aria-expanded', String(!details.hidden));
+  });
+  render();
+</script>
+</body>
+</html>

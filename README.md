@@ -247,9 +247,14 @@ names the run in all reports, together with the case, for example
 ./run-tests.sh show                         # http://127.0.0.1:9400/
 ```
 
-- `compare` prints a summary and writes `results/compare-<time>/`: one
-  line per test, one column per run, the differences first, with the
-  error message and a link to the test in the HTML report of its run.
+- `compare` prints a summary and writes `results/compare-<time>/`: key
+  figures, a card per run with its result, then the tests by case and
+  describe block, one column per run. Filters show the differences, the
+  tests that fail somewhere or all, by case and by text. A click on a
+  test shows the error messages of the runs side by side, a click on a
+  result opens the test in the HTML report of its run. The page follows
+  the light or dark mode of the system. `lib/compare-page.html` is its
+  template.
 - `report` merges the blob reports of the runs into one Playwright HTML
   report in `results/report-<time>/`; each test appears once per run,
   marked with the label, and can be filtered by it.
