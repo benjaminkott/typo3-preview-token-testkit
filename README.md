@@ -122,7 +122,7 @@ With the chain of `core.lock`, the checksum is `81e2e7e4bd9255de`
 | | |
 |---|---|
 | Page trees | 9200 on `TOKEN_HOST` (a preview needs a token), 9300 on `BACKEND_HOST` (the cookie is enough). Both have the same pages under `/mini/`. |
-| Users | `admin` (administrator) and `editor` (editor with the group "Mini site editors"), both with the password `#Password1` |
+| Users | `admin` (administrator), `editor` and `workspace-editor` (editors with the group "Mini site editors"), all with the password `#Password1`. The backend stores the workspace with the user, so the tests in the workspace have an editor of their own and run at the same time as the tests in live. |
 | Workspace | "Mini site" (9200) with changes on pages and content elements |
 | Frontend group | "Mini site visitors" (9200), for pages and elements with access restrictions |
 | Frontend users | `member` with the password `#Password1` and the group "Mini site visitors", in the storage folder of each page tree, for the login with felogin |
@@ -131,7 +131,8 @@ With the chain of `core.lock`, the checksum is `81e2e7e4bd9255de`
 
 The password is for a local test instance only. Do not build the
 website in an instance that others can reach. If other users with the
-names `admin` or `editor` exist, the command stops and names them.
+names `admin`, `editor` or `workspace-editor` exist, the command stops
+and names them.
 
 The pages, below `/mini/`:
 
@@ -172,7 +173,7 @@ typo3 preview:minisite:workspace editor 9200
 typo3 preview:minisite:workspace editor 0
 ```
 
-Building the website again puts both users back into the live
+Building the website again puts all users back into the live
 workspace. The tests do not need this: each Playwright project puts its
 users into its workspace itself.
 
@@ -180,13 +181,25 @@ users into its workspace itself.
 
 The tests use the Playwright test runner (`@playwright/test`):
 
-- `browser/tests/guards.spec.js`, 86 tests: the token itself (used
+- `browser/tests/guards.spec.js`, 147 tests: the token itself (used
   twice, 12 requests at the same time, wrong values), its address, the
   frame, the response headers, the rights of the editor, addresses and
   origins that a page sends to the backend, messages between the
   windows, a foreign website that frames the preview, the "View" link,
-  15 attempts to write with a token (and with the cookie as a control),
-  and the end of the session, which waits until a token has expired.
+  and the end of the session.
+  - Read-only: 15 attempts to write (DataHandler, user settings, rights,
+    files), each a test of its own, for `editor` and `admin`: with a
+    token each one has to be blocked, with the cookie (control) each
+    one has to write. The result of each attempt ("WRITTEN", "no
+    effect" or "denied #code message") is a note of the test, in the
+    report and on the comparison page. The guards page itself shows the
+    attempts as a table with ✓ and ✗.
+  - End of the session: two tokens are issued at the same time; the
+    first one still shows the page after 50 seconds, the second one is
+    refused after 62 (a token can be used once). The preview module
+    stays open for 62 seconds; then a reload and a link still show the
+    pages, each with a new token. A token is invalid after the logout.
+    These tests wait, so they run at the same time.
 - `browser/tests/interaction.spec.js`, 27 tests in the frame of the
   Preview module: 16 ways to the next page, among them a link to another
   website (the backend answers with no address, and its CSP does not
@@ -210,20 +223,28 @@ The tests use the Playwright test runner (`@playwright/test`):
 - `browser/support/`: login fixtures, the token request, helpers for the
   Preview module, the label of a run and the reporter for `compare`.
 
-`browser/playwright.config.js` runs them in three projects, one after
-the other, 218 tests in all:
+Each test says what it checks, and each describe block what its tests
+are about (`checks()` and `about()` from `support/fixtures.js`). The
+HTML report shows them as annotations, the comparison page under each
+test and group. The workers log in one after the other: two logins of
+the same user at the same moment both insert the registry entry
+`core-formProtectionSessionToken:<uid>`, and the second one fails with
+a duplicate key.
+
+`browser/playwright.config.js` runs them in three projects, 279 tests
+in all:
 
 | Project | Users and workspace | Tests |
 |---|---|---|
 | `guards` | editor, and admin for "Read-only", live | `guards.spec.js` |
 | `admin-live` | admin, live | `backend-buttons.spec.js`, `interaction.spec.js`, `compare.spec.js` |
-| `editor-workspace` | editor, workspace 9200 | `backend-buttons.spec.js`, `interaction.spec.js`, `compare.spec.js` |
+| `editor-workspace` | workspace-editor, workspace 9200 | `backend-buttons.spec.js`, `interaction.spec.js`, `compare.spec.js` |
 
 Each project logs its users in and switches them into its workspace
 through the workspace selector of the backend (AJAX route
 `workspace_switch`), so the projects run in any order and alone. The
-choice is stored with the user: after a run, editor is in workspace
-9200. The project names start with the label of the run, for example
+choice is stored with the user: after a run, workspace-editor is in
+workspace 9200. The project names start with the label of the run, for example
 `chain 24fc314 · guards`.
 
 `./run-tests.sh tests` runs all projects in one `playwright test`.
@@ -252,9 +273,11 @@ npx playwright show-report
 | `MINI_PASSWORD` | Default `#Password1` |
 | `RUN_LABEL` | Name of the run instead of the one from `core.lock` |
 | `REPORT_DIR` | Folder for the reports; `run-tests.sh` sets `results/<time>` |
+| `WORKERS` | Number of tests at the same time, default 3 |
 
-The tests run one after the other in one worker, as they share the
-instance and its users. A failed test keeps a Playwright trace; the
+Three workers run the files and projects at the same time (`WORKERS`
+changes the number, `WORKERS=1` runs one test at a time). The tests of a
+file run one after the other. A failed test keeps a Playwright trace; the
 interaction tests also attach the last requests of the page.
 
 Chrome asks before a public website may frame a local address. The tests

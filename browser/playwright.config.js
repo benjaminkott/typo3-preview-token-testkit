@@ -9,8 +9,9 @@ const browserTests = /(backend-buttons|interaction|compare)\.spec\.js/;
 
 export default defineConfig({
   testDir: 'tests',
-  // All tests use the same TYPO3 instance and the same backend users, one after the other
-  workers: 1,
+  // The tests of a file run one after the other. Files and projects run at the same time: each project has its
+  // own user or the same workspace, as the backend stores the workspace with the user. WORKERS=1 runs one at a time.
+  workers: Number(process.env.WORKERS ?? 3),
   fullyParallel: false,
   retries: 0,
   timeout: 60_000,
@@ -36,6 +37,6 @@ export default defineConfig({
     // editor, and admin for "Read-only", in the live workspace
     { name: `${label} · guards`, testMatch: 'guards.spec.js' },
     { name: `${label} · admin-live`, testMatch: browserTests, use: { miniUser: 'admin', miniWorkspace: 0 } },
-    { name: `${label} · editor-workspace`, testMatch: browserTests, use: { miniUser: 'editor', miniWorkspace: 9200 } },
+    { name: `${label} · editor-workspace`, testMatch: browserTests, use: { miniUser: 'workspace-editor', miniWorkspace: 9200 } },
   ],
 });

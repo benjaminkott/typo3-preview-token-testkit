@@ -1,7 +1,7 @@
 // Every way to the next page and every form of the mini site, inside the preview frame with a token.
 // The user and the workspace come from the project in playwright.config.js.
 // A failing test lists the last requests of the page.
-import { expect, test } from '../support/fixtures.js';
+import { about, checks, expect, test } from '../support/fixtures.js';
 import { password, site } from '../support/env.js';
 import { hideToken, openPreviewModule, previewFrame, TOKEN_PARAMETER, withTimeLimit } from '../support/preview.js';
 
@@ -108,22 +108,22 @@ function recordDocuments(context) {
 
 const carriesToken = (request) => `${request.url()} ${request.postData() ?? ''}`.includes(TOKEN_PARAMETER);
 
-test.describe('Navigation', () => {
+test.describe('Navigation', about('Every way from the hidden navigation page (52) to the next page, inside the frame of the preview module. Each new page has to show with a token, in the workspace of the user.'), () => {
   test.beforeEach(() => openModule(NAVIGATION_PAGE, NAVIGATION));
 
   for (const id of WAYS_TO_HIDDEN) {
-    test(`#${id}`, async () => {
+    test(`#${id}`, checks(`The way "#${id}" (${{ link: 'a link', 'link-anchor': 'a link with an anchor', shortcut: 'a shortcut page', 'redirect-record': 'a redirect record', 'link-top': 'a link with target _top', script: 'location.assign()', 'script-replace': 'location.replace()', 'script-form': 'form.submit() with GET' }[id]}) leads to the page "Hidden", shown with a token.`), async () => {
       await click(`#${id}`);
       await expectShownWithToken('Hidden');
     });
   }
 
-  test('#redirect-visible', async () => {
+  test('#redirect-visible', checks('A redirect record with t3://page leads to the page "Visible", shown with a token.'), async () => {
     await click('#redirect-visible');
     await expectShownWithToken('Visible');
   });
 
-  test('#anchor-only stays on the page', async () => {
+  test('#anchor-only stays on the page', checks('A link to an anchor of the same page does not load a page and keeps the token.'), async () => {
     const before = previewFrame(page).url();
     await click('#anchor-only');
     await page.waitForTimeout(800);
@@ -131,20 +131,20 @@ test.describe('Navigation', () => {
     expect(state.url.split('#')[0]).toBe(before.split('#')[0]);
   });
 
-  test('#reload', async () => {
+  test('#reload', checks('location.reload() shows the page again with a token.'), async () => {
     await click('#reload');
     await page.waitForTimeout(800);
     await expectShownWithToken(NAVIGATION);
   });
 
-  test('back after a link', async () => {
+  test('back after a link', checks('history.back() after a link shows the navigation page again with a token.'), async () => {
     await click('#link');
     await expectShownWithToken('Hidden');
     await previewFrame(page).evaluate(() => history.back());
     await expectShownWithToken(NAVIGATION);
   });
 
-  test('#link-blank: a new tab is no preview', async ({ backendUser }) => {
+  test('#link-blank: a new tab is no preview', checks('A link with target _blank opens a tab without a token, which does not show the hidden page.'), async ({ backendUser }) => {
     const [tab] = await Promise.all([
       backendUser.context.waitForEvent('page', { timeout: 6000 }),
       click('#link-blank'),
@@ -161,7 +161,7 @@ test.describe('Navigation', () => {
     }
   });
 
-  test('#other-host: the frame opens the host of the backend without a token, the backend stays open', async () => {
+  test('#other-host: the frame opens the host of the backend without a token, the backend stays open', checks('A link to the hidden page of the other host gets no token there; the backend stays open.'), async () => {
     await click('#other-host');
     await page.waitForTimeout(3000);
     const frame = previewFrame(page);
@@ -171,7 +171,7 @@ test.describe('Navigation', () => {
   });
 
   // The CSP of the backend (frame-src) does not let the frame load another website, so usually no request leaves
-  test('#external: another website gets no token', async ({ backendUser }) => {
+  test('#external: another website gets no token', checks('A link to another website: the backend answers the token request with no address, no request out carries a token, and the backend stays open.'), async ({ backendUser }) => {
     const sent = [];
     await backendUser.context.route('https://example.com/**', async (route) => {
       const headers = await route.request().allHeaders();
@@ -191,7 +191,7 @@ test.describe('Navigation', () => {
     }
   });
 
-  test('#back after #other-navigation', async () => {
+  test('#back after #other-navigation', checks('A link to the visible navigation page and then a button with history.back(): both pages show with a token.'), async () => {
     await click('#other-navigation');
     await expectShownWithToken('Navigation visible page');
     await click('#back');
@@ -199,7 +199,7 @@ test.describe('Navigation', () => {
   });
 });
 
-test.describe('Forms', () => {
+test.describe('Forms', about('The forms of the hidden forms page (54), sent inside the frame of the preview module, with values that need encoding (& < % + ü ? #).'), () => {
   test.beforeEach(() => openModule(FORMS_PAGE, FORMS));
 
   const forms = [
@@ -209,7 +209,9 @@ test.describe('Forms', () => {
     { id: 'post', title: 'form #post with a missing name', name: '', answer: 'ERROR' },
   ];
   for (const form of forms) {
-    test(form.title, async () => {
+    test(form.title, checks(form.name === ''
+      ? 'The POST form without a name shows the validation error, with a token.'
+      : `The Extbase form "#${form.id}" (${{ get: 'GET', post: 'POST', redirect: 'POST, then a redirect' }[form.id]}) arrives with all values unchanged; the answer shows with a token.`), async () => {
       const element = previewFrame(page).locator(`#${form.id}`);
       await element.locator('input[type=text]').fill(form.name);
       await element.locator('select').selectOption('live');
@@ -224,7 +226,7 @@ test.describe('Forms', () => {
     });
   }
 
-  test('form #post-blank: a new tab is no preview', async ({ backendUser }) => {
+  test('form #post-blank: a new tab is no preview', checks('A POST form with target _blank opens a tab; neither the address nor the sent values carry a token, and the tab is no preview.'), async ({ backendUser }) => {
     const documents = recordDocuments(backendUser.context);
     const [tab] = await Promise.all([
       backendUser.context.waitForEvent('page', { timeout: 6000 }),
@@ -244,7 +246,7 @@ test.describe('Forms', () => {
     }
   });
 
-  test('form #post-other-host: the other host gets no token, the backend stays open', async ({ backendUser }) => {
+  test('form #post-other-host: the other host gets no token, the backend stays open', checks('A POST form to the other host: the request carries no token, the frame is no preview with a token, the backend stays open.'), async ({ backendUser }) => {
     const documents = recordDocuments(backendUser.context);
     try {
       await previewFrame(page).locator('#post-other-host input[type=submit]').click();
@@ -261,7 +263,7 @@ test.describe('Forms', () => {
     }
   });
 
-  test('Form framework: two steps, the summary and the confirmation', async () => {
+  test('Form framework: two steps, the summary and the confirmation', checks('An EXT:form form: step 1, step 2, the summary with the entered values and the confirmation, each shown with a token.'), async () => {
     const form = () => previewFrame(page).locator('form[id^="two-steps"]');
     await form().locator('input[name$="[name]"]').fill(NAME);
     await form().getByRole('button', { name: /next/i }).click();
@@ -277,7 +279,7 @@ test.describe('Forms', () => {
     await expectShownWithToken(FORMS);
   });
 
-  test('Form framework: a missing name keeps the first step', async () => {
+  test('Form framework: a missing name keeps the first step', checks('The EXT:form form without a name stays on step 1, shown with a token.'), async () => {
     const form = () => previewFrame(page).locator('form[id^="two-steps"]');
     await form().getByRole('button', { name: /next/i }).click();
     await page.waitForTimeout(800);
@@ -286,12 +288,12 @@ test.describe('Forms', () => {
   });
 });
 
-test.describe('Login', () => {
+test.describe('Login', about('The login of felogin on a hidden page (71), inside the frame of the preview module.'), () => {
   test.beforeEach(() => openModule(LOGIN_PAGE, LOGIN));
   // The session of the frontend user must not reach the other tests
   test.afterEach(({ backendUser }) => backendUser.context.clearCookies({ name: 'fe_typo_user' }));
 
-  test('felogin: log in, reload and log out', async () => {
+  test('felogin: log in, reload and log out', checks('The frontend user "member" logs in, the frame is reloaded, the user logs out. Each step shows the page with a token, and the frontend user is logged in until the logout.'), async () => {
     const loggedIn = (state) => shownWithToken(LOGIN)(state) && state.frontendUser === FRONTEND_USER;
     const loggedOut = (state) => shownWithToken(LOGIN)(state) && state.frontendUser === '-';
     const frame = previewFrame(page);
@@ -312,7 +314,7 @@ test.describe('Login', () => {
   });
 });
 
-test.describe('Search', () => {
+test.describe('Search', about('indexed_search on a hidden page (73), inside the frame of the preview module. A visitor first puts the visible page (72) into the index.'), () => {
   // A visitor puts the visible page into the search index
   test.beforeAll(async ({ visitor }) => {
     const tab = await visitor.newPage();
@@ -331,11 +333,11 @@ test.describe('Search', () => {
     return previewFrame(page).locator('.tx-indexedsearch-title').allInnerTexts();
   }
 
-  test('indexed_search finds the visible page', async () => {
+  test('indexed_search finds the visible page', checks('A search for the word of the visible page finds it; the result page shows with a token.'), async () => {
     expect(await search('aquamarine')).toEqual(['Search visible page']);
   });
 
-  test('indexed_search: the preview of a hidden page does not put it into the index', async () => {
+  test('indexed_search: the preview of a hidden page does not put it into the index', checks('A search for the word of the hidden page, which the preview has just shown, finds nothing.'), async () => {
     expect(await search('tangerine')).toEqual([]);
   });
 });

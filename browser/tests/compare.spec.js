@@ -2,7 +2,7 @@
 // The mini site has the same pages twice: below root 9200 on its own host (preview with a token) and below
 // root 9300 on the host of the backend (preview with the cookie). Page 9200+n is compared with page 9300+n.
 // The user and the workspace come from the project in playwright.config.js.
-import { expect, test } from '../support/fixtures.js';
+import { checks, expect, test } from '../support/fixtures.js';
 import * as env from '../support/env.js';
 import { TOKEN_PARAMETER, openPreviewModule, poll } from '../support/preview.js';
 
@@ -10,6 +10,14 @@ const TOKEN_ROOT = 9200;
 const COOKIE_ROOT = 9300;
 // Pages below the roots, in English
 const PAGES = [0, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 31, 32, 33, 34, 35, 36, 41, 42, 43, 44, 52, 54, 57, 61, 62, 63];
+// Titles of the pages, for the descriptions
+const TITLES = {
+  0: 'root page', 11: 'Visible', 12: 'Hidden', 13: 'Hidden with subpages', 14: 'Below a hidden page', 15: 'Scheduled', 16: 'Expired',
+  17: 'Not in menu', 18: 'Frontend group only', 19: 'Shortcut to Hidden', 20: 'Hide at login', 31: 'Unchanged', 32: 'Renamed',
+  33: 'Hidden in workspace', 34: 'Shown in workspace', 35: 'Deleted in workspace', 36: 'Moved in workspace', 41: 'Content visible page',
+  42: 'Content hidden page', 43: 'Content workspace changes', 44: 'Content workspace changes on a hidden page', 52: 'Navigation hidden page',
+  54: 'Forms hidden page', 57: 'Hidden without access for editor', 61: 'Translated', 62: 'Hidden translation', 63: 'Hidden page with translation',
+};
 // Pages that are also compared in German
 const GERMAN_PAGES = [61, 62, 63];
 // The titles of the two roots differ by design
@@ -119,7 +127,7 @@ function differences(withToken, withCookie, path = '') {
 
 const cases = [...PAGES.map((offset) => [offset, 0]), ...GERMAN_PAGES.map((offset) => [offset, 1])];
 for (const [offset, language] of cases) {
-  test(`page ${offset}${language ? ' de' : ''}`, async () => {
+  test(`page ${offset}${language ? ' de' : ''}`, checks(`"${TITLES[offset]}"${language ? ' in German' : ''}: the preview with a token (page ${TOKEN_ROOT + offset} on its own host) shows the same as the preview with the cookie (page ${COOKIE_ROOT + offset} on the host of the backend): heading, menu, breadcrumb, languages, elements and the debug panel, without the fields that differ by design. With a token, the user may not edit and the page is not cached.`), async () => {
     const withToken = await readPreview(TOKEN_ROOT + offset, language);
     const withCookie = await readPreview(COOKIE_ROOT + offset, language);
     test.info().annotations.push({

@@ -1,6 +1,38 @@
 // Fixtures of the tests: logged-in backend users in a given workspace and a visitor without login.
+import { mkdirSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test as base, expect } from '@playwright/test';
 import * as env from './env.js';
+
+/** Details of a test: what it checks, shown in the HTML report and on the comparison page. */
+export const checks = (description) => ({ annotation: { type: 'checks', description } });
+
+/** Details of a describe block: what its tests are about. */
+export const about = (description) => ({ annotation: { type: 'about', description } });
+
+// Two logins of the same user at the same moment both insert a registry entry of the user
+// (core-formProtectionSessionToken:<uid>), and the second one fails with a duplicate key. So the workers log
+// in one after the other. A lock older than a minute was left by a stopped run.
+const LOGIN_LOCK = join(tmpdir(), 'preview-token-tests-login.lock');
+async function oneLoginAtATime(login) {
+  for (;;) {
+    try {
+      mkdirSync(LOGIN_LOCK);
+      break;
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+      const age = Date.now() - (statSync(LOGIN_LOCK, { throwIfNoEntry: false })?.mtimeMs ?? Date.now());
+      if (age > 60_000) rmSync(LOGIN_LOCK, { recursive: true, force: true });
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
+  try {
+    return await login();
+  } finally {
+    rmSync(LOGIN_LOCK, { recursive: true, force: true });
+  }
+}
 
 // browser.newContext() does not take the options of playwright.config.js
 export const contextOptions = { ignoreHTTPSErrors: true, viewport: { width: 1500, height: 1300 } };
@@ -15,8 +47,10 @@ export async function logIn(browser, user, workspace = 0) {
   await page.goto(`${env.backend}/typo3/`);
   await page.fill('#t3-username', user);
   await page.fill('#t3-password', env.password);
-  await page.click('#t3-login-submit');
-  await page.waitForURL(/typo3\/(main|module)/, { timeout: 15_000 });
+  await oneLoginAtATime(async () => {
+    await page.click('#t3-login-submit');
+    await page.waitForURL(/typo3\/(main|module)/, { timeout: 15_000 });
+  });
 
   const switched = await page.evaluate(async (workspaceId) => {
     const response = await fetch(TYPO3.settings.ajaxUrls.workspace_switch, {

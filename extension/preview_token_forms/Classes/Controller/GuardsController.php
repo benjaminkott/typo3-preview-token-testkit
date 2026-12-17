@@ -35,7 +35,20 @@ final class GuardsController extends ActionController
                 $results[$name] = $this->run($attempt);
             }
         }
-        $this->view->assignMultiple(['results' => $results, 'json' => json_encode($results, JSON_HEX_TAG | JSON_THROW_ON_ERROR)]);
+        // With a token each attempt has to be blocked, with the cookie each one has to write
+        $withToken = $this->request->getAttribute('frontend.preview.token') !== null;
+        $rows = [];
+        foreach ($results as $name => $result) {
+            $rows[] = ['name' => $name, 'result' => $result, 'asExpected' => ($result === 'WRITTEN') !== $withToken];
+        }
+        $asExpected = count(array_filter(array_column($rows, 'asExpected')));
+        $this->view->assignMultiple([
+            'rows' => $rows,
+            'withToken' => $withToken,
+            'asExpected' => $asExpected,
+            'allAsExpected' => $rows !== [] && $asExpected === count($rows),
+            'json' => json_encode($results, JSON_HEX_TAG | JSON_THROW_ON_ERROR),
+        ]);
         return $this->htmlResponse();
     }
 

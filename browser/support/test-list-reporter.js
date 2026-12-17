@@ -4,6 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
 
 const withoutColors = (text) => text.replace(/\x1b\[[0-9;]*m/g, '');
+const texts = (annotations, type) => [...new Set(annotations.filter((annotation) => annotation.type === type).map((annotation) => annotation.description))].join(' ');
 const STATUS = { expected: 'passed', unexpected: 'failed', flaky: 'flaky', skipped: 'skipped' };
 
 export default class TestListReporter {
@@ -28,6 +29,11 @@ export default class TestListReporter {
         title: test.title,
         status: STATUS[test.outcome()] ?? test.outcome(),
         message: withoutColors(result?.error?.message ?? '').split('\n').slice(0, 12).join('\n'),
+        // What the describe blocks are about and what the test checks (fixtures.js: about(), checks())
+        about: texts(test.annotations, 'about'),
+        checks: texts(test.annotations, 'checks'),
+        // What the test found, from annotations of the type "result"
+        note: texts(result?.annotations ?? test.annotations, 'result'),
         duration: result?.duration ?? null,
       };
     });

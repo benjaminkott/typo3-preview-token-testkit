@@ -94,10 +94,14 @@
   .title button { all: unset; cursor: pointer; }
   .title button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .title .more { color: var(--muted); font-size: 12px; margin-left: 6px; }
+  .title .checks { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; line-height: 1.4; }
+  .about { margin: 0; padding: 4px 12px 8px; color: var(--muted); font-size: 13px; line-height: 1.45; }
   .status { display: flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 6px; font-size: 13px; }
   .status a { color: var(--text); text-decoration: none; }
   .status a:hover { text-decoration: underline; }
   .status .time { color: var(--muted); font-size: 12px; margin-left: auto; font-variant-numeric: tabular-nums; }
+  .status { flex-wrap: wrap; }
+  .status .note { flex-basis: 100%; color: var(--muted); font-size: 12px; font-family: var(--mono); overflow-wrap: anywhere; }
   .status.passed { background: var(--good-tint); }
   .status.failed { background: var(--critical-tint); }
   .status.flaky { background: var(--warning-tint); }
@@ -219,15 +223,17 @@
     <div class="status ${result.status.replace(' ', '-')}">${icon(result.status)}
       ${result.link ? `<a href="${escape(result.link)}" title="Open in the report of the run">${escape(result.status)}</a>` : escape(result.status)}
       <span class="time">${seconds(result.duration)}</span>
+      ${result.note ? `<span class="note" title="${escape(result.note)}">${escape(result.note)}</span>` : ''}
     </div>`;
   const rowHtml = (row, index) => {
     const messages = row.results.map((result, i) => ({ result, run: runs[i] })).filter(({ result }) => result.message);
     const title = messages.length
       ? `<button type="button" aria-expanded="false" aria-controls="d${index}">${escape(row.title)}<span class="more">error ▾</span></button>`
       : escape(row.title);
+    const checks = row.checks ? `<span class="checks">${escape(row.checks)}</span>` : '';
     return `
       <div class="row${differs(row) ? ' different' : ''}">
-        <div class="title">${title}</div>${row.results.map(cell).join('')}
+        <div class="title">${title}${checks}</div>${row.results.map(cell).join('')}
         ${messages.length ? `<div class="details" id="d${index}" hidden>${messages.map(({ result, run }) => `
           <div class="message"><h3><span class="letter">${run.letter}</span>${escape(run.label)} ${icon(result.status)}</h3><pre>${escape(result.message)}</pre></div>`).join('')}
         </div>` : ''}
@@ -244,7 +250,7 @@
     const visible = data.rows
       .map((row, index) => ({ row, index }))
       .filter(({ row }) => state.cases.has(row.case) && show(row)
-        && `${row.case} ${row.file} ${row.describe} ${row.title}`.toLowerCase().includes(state.search));
+        && `${row.case} ${row.file} ${row.describe} ${row.title} ${row.checks ?? ''}`.toLowerCase().includes(state.search));
     const html = [];
     for (const name of caseNames) {
       const inCase = visible.filter(({ row }) => row.case === name);
@@ -257,6 +263,7 @@
         html.push(`
           <details class="group" open>
             <summary><span class="name">${escape(group)}${differentHere ? `<span class="pill">${differentHere} different</span>` : ''}</span>${runs.map((_, i) => counts(rows, i)).join('')}</summary>
+            ${rows[0].about ? `<p class="about">${escape(rows[0].about)}</p>` : ''}
             ${entries.map(({ row, index }) => rowHtml(row, index)).join('')}
           </details>`);
       }
