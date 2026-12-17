@@ -1,0 +1,14 @@
+# The test instance of the kit. setup.sh adds the PHP version of the core (config.core.yaml) and mounts the
+# linked core checkout read-only (docker-compose.core.yaml).
+name: typo3-preview-token-testkit
+type: typo3
+docroot: build/public
+composer_root: build
+php_version: "8.5"
+webserver_type: apache-fpm
+database:
+    type: mariadb
+    version: "10.11"
+additional_hostnames:
+    - site-b.typo3-preview-token-testkit
+disable_settings_management: true

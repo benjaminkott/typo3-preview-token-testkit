@@ -1,0 +1,20 @@
+# The state of TYPO3 core that this kit was tested with.
+# The mutation scripts look for exact lines of this code, and the results in the README hold for it.
+# setup.sh --checkout fetches TIP_REF and checks that it is TIP.
+GERRIT=https://review.typo3.org/Packages/TYPO3.CMS
+BASE=271138e62477faab58a47b0644b53ab5dbc4c723
+TIP=24fc314e590bd87e3e4e59b65004505097696a68
+TIP_REF=refs/changes/21/98721/7
+# Change, patch set, commit, in their order on BASE
+CHAIN="
+97235 26 ab34bd7bb0162628d15bcf2b8464307af3f184eb Preview hidden pages across site domains
+98766 5 4f8ff3d1b013a5555d5f6930a5e45e94d16070b3 Keep the preview on redirects
+98325 8 d61983b26cffe79ec6395068ec6fc66635305cd7 Get a new preview token for links and forms
+98326 8 fc2b26e82be584b3f5d6dc5820f3215d520ee302 Get a preview token for script navigations
+98719 7 aebce978aa5407fba205dd32c0d107379894b4d5 Keep the simulated date and groups in a preview
+98327 8 cf7e4c5b2f8f9765627c1f31f058248b27df2218 Keep the preview when the frame goes back
+98329 8 527a45e6b04e4e3f64d92124e58f630c71c96dcd Use a preview token in workspace previews
+98720 7 8335dc9c9713ba59675aa0847069dc7d619cab66 Open hidden pages in a backend preview
+98767 5 e18d52fc005378a7fc4c500cd82d2bc8c7a9ed47 Use the preview page in all preview links
+98721 7 24fc314e590bd87e3e4e59b65004505097696a68 Keep the shown page on a preview reload
+"

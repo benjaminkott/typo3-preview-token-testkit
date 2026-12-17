@@ -1,3 +1,10 @@
 node_modules/
 test-results/
 __pycache__/
+/core
+/.env
+/results/
+/build/
+/.ddev/config.core.yaml
+/.ddev/docker-compose.core.yaml
+/.vscode/

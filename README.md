@@ -4,6 +4,8 @@ Tools to check the preview token chain for TYPO3 core
 (Gerrit 97235 and the changes after it, topic `cross-domain-preview`)
 in a real browser:
 
+- `setup.sh` and `run-tests.sh`: connect the kit with a core checkout
+  and run the test suite there.
 - `extension/preview_token_forms`: a test extension. Its command builds
   the same small website twice, with menus, hidden pages, workspace
   changes, content elements, redirects and Extbase forms. Each page shows
@@ -18,47 +20,95 @@ in a real browser:
 
 The kit tests the chain. It is not part of it and does not go to Gerrit.
 
+## Quick start
+
+```bash
+git clone https://github.com/TYPO3/typo3.git ../typo3-core
+git -C ../typo3-core fetch https://review.typo3.org/Packages/TYPO3.CMS refs/changes/21/98721/7
+git -C ../typo3-core checkout --detach FETCH_HEAD
+./setup.sh ../typo3-core
+./run-tests.sh
+```
+
+That is all a user does: check out TYPO3 core, link it, run the suite.
+The two `git` lines get the state of `core.lock`; any other checkout
+works too, see below.
+
+The checkout only provides the code. **The kit writes nothing there.**
+The test instance lives in `build/` of this folder: a Composer
+installation whose system extensions are path repositories on
+`core/typo3/sysext/*`, so they are the files of the checkout. The other
+packages get the versions of the `composer.lock` of the checkout. The
+test extension comes from `extension/` the same way. This folder is the
+DDEV project `typo3-preview-token-testkit`, which mounts the checkout
+read-only at the same path as on the host, so the link `core/` also
+works in the container.
+
+`setup.sh <core checkout>`:
+
+1. links the checkout as `core/`,
+2. compares it with `core.lock` and prints the commands to get that
+   state,
+3. writes `build/composer.json`, the PHP version of the core and the
+   read-only mount,
+4. starts DDEV and runs `composer update`,
+5. the first time, runs `bin/typo3 setup` (administrator `admin`, the
+   password is printed and kept in `.env`) and allows the two hosts
+   `typo3-preview-token-testkit.ddev.site` and
+   `site-b.typo3-preview-token-testkit.ddev.site`,
+6. writes the hosts to `.env` and installs Playwright.
+
+Run it again after the checkout changed, or to link another one. `core`,
+`.env`, `build/` and `results/` are local and ignored by git.
+
+`./run-tests.sh` builds the mini site and runs all probes. It prints one
+line per probe, writes the logs to `results/<time>/` and exits with 1 if
+a check failed. `./run-tests.sh deploy` only builds the mini site,
+`./run-tests.sh probes` runs the probes without building it again,
+`./run-tests.sh mutation` checks that the tests cover each guard.
+
+To remove the test instance: `ddev delete --omit-snapshot --yes` in this
+folder, then `rm -rf build`.
+
+## Which core
+
+`core.lock` names the state of TYPO3 core that the kit was tested with:
+the base commit on `main` and the ten changes of the chain with patch
+set and commit. `setup.sh` compares the checkout with it and warns if
+it differs.
+
+The mutation scripts look for exact lines of this code. After a new
+patch set, update `core.lock` and the mutations that report
+`NOT APPLIED`.
+
 ## What you need
 
-- A TYPO3 core checkout with the chain, used as instance (classic mode
-  with `typo3conf/`), with the system extensions `workspaces`,
-  `redirects` and `extbase`.
-- Two host names for this instance: the host of the backend and a
-  second host that the cookie of the backend session does not reach.
-- HTTPS on both hosts. On plain HTTP, browsers send no `Sec-Fetch`
-  headers, and a part of the probes does not apply.
-- Node.js 20 or newer for the probes. Python 3 and the
-  `Build/Scripts/runTests.sh` of the core for the mutation scripts.
+- Git, DDEV, Python 3 and Node.js 20 or newer.
+- rsync and Docker or Podman for the mutation scripts, which run
+  `Build/Scripts/runTests.sh` of the core in copies of the checkout.
 
 ## Build the website
 
+`./run-tests.sh` and `./run-tests.sh deploy` call `instance/deploy.sh`.
+It writes the two site configurations `mini-token` and `mini-cookie` to
+`build/config/sites/` and runs `bin/typo3 preview:minisite`.
+
+Run it again at any time. The command removes its own records first and
+creates everything with fixed uids, so each run gives the same result.
+It ends with a checksum of the mini site: its pages, elements, file
+references and redirects with the fields it sets, and the versions in the
+workspace. What belongs to the instance is left out: fields of other
+extensions, times, host names, the position of the root pages and the
+uids that the database gives to versions. Two instances that print the
+same checksum have the same mini site. To see what differs, write the
+data of both and compare them:
+
 ```bash
-TYPO3_ROOT=/path/to/instance \
-BACKEND_HOST=typo3.example.test \
-TOKEN_HOST=site-b.typo3.example.test \
-TYPO3_CLI="ddev exec php bin/typo3" \
-instance/deploy.sh
+instance/deploy.sh --checksum-data=var/checksum.json   # writes build/var/checksum.json
 ```
 
-`TYPO3_CLI` is how to run `bin/typo3` in the instance; the default is
-`php bin/typo3`. The script copies the extension to
-`typo3conf/ext/`, writes the two site configurations `mini-token` and
-`mini-cookie`, and runs `bin/typo3 preview:minisite`.
-
-For a worktree made by the DDEV add-on Branchery in the core project:
-
-```bash
-instance/deploy-branchery.sh <worktree> /path/to/core/checkout
-```
-
-The DDEV project needs `site-b.<project>` in `additional_hostnames`.
-Branchery then gives the worktree the address
-`<worktree>-site-b.<project>.ddev.site`.
-
-Run the script again at any time. The command removes its own records
-first and creates everything with fixed uids, so each run gives the same
-result. It ends with a checksum of all its records:
-two runs that print the same checksum built the same website.
+With the chain of `core.lock`, the checksum is `7eed36949b452520`
+(248 records).
 
 ### What the command creates
 
@@ -99,8 +149,8 @@ data is in `script#debug` as JSON, which the probes read.
 ### Put a user into the workspace
 
 ```bash
-TYPO3_ROOT=... TYPO3_CLI=... instance/workspace.sh mini-editor 9200
-TYPO3_ROOT=... TYPO3_CLI=... instance/workspace.sh mini-editor 0
+instance/workspace.sh mini-editor 9200
+instance/workspace.sh mini-editor 0
 ```
 
 Building the website again puts both users back into the live
@@ -108,15 +158,15 @@ workspace.
 
 ## Run the probes
 
+`./run-tests.sh` runs all of them. One probe alone, for example with the
+browser shown:
+
 ```bash
+. lib/env.sh            # BACKEND_URL and TOKEN_SITE_URL from .env
 cd browser
-npm install
-npx playwright install chromium
-export BACKEND_URL=https://typo3.example.test
-export TOKEN_SITE_URL=https://site-b.typo3.example.test
-node run.mjs guards
-node run.mjs interaction
-node run.mjs compare
+HEADED=1 node run.mjs guards
+ONLY="The token itself,Answer" node run.mjs guards
+MINI_USER=mini-editor node run.mjs interaction
 ```
 
 | Variable | Meaning |
@@ -154,13 +204,8 @@ really reaches the site; a control check makes sure of that.
 Run the probes one at a time and not while `runTests.sh` starts or stops
 containers. A change of the container network breaks running requests.
 
-To check a workspace, put the user into it first, for example:
-
-```bash
-TYPO3_ROOT=... TYPO3_CLI=... instance/workspace.sh mini-editor 9200
-MINI_USER=mini-editor node run.mjs interaction
-MINI_USER=mini-editor node run.mjs compare
-```
+To check a workspace, put the user into it first with
+`instance/workspace.sh`. `run-tests.sh` does this for `mini-editor`.
 
 ### Known differences that are no errors
 
@@ -174,7 +219,8 @@ MINI_USER=mini-editor node run.mjs compare
 ### A redirect takes 10 seconds
 
 If `interaction` fails on `#redirect-record` and `#redirect-visible`
-and the frame stays on the page, check the webhooks of the instance. A
+and the frame stays on the page, check the webhooks of the instance,
+for example after a database was copied in. A
 webhook for `typo3/redirect-was-hit` is sent during the request. If its
 address cannot be reached, each redirect waits for the timeout.
 `preview:minisite` prints a warning when such a webhook is active.
@@ -188,10 +234,21 @@ the tests that belong to it, and restores the file. A guard is covered
 if a test fails.
 
 ```bash
-# copies of a core checkout with the chain and with vendor/ (and Build/node_modules for TypeScript)
-rsync -a --exclude .git /path/to/core/ /tmp/copy1/
-rsync -a --exclude .git /path/to/core/ /tmp/copy2/
-export RUNTESTS_ARGS="-b docker"         # optional, options for runTests.sh
+./run-tests.sh mutation                               # 2 copies of core/, PHP then TypeScript
+./run-tests.sh mutation 4                             # 4 copies, faster with enough memory
+MUTATION_FILTER=redirect ./run-tests.sh mutation 1    # only mutations with "redirect" in the name
+```
+
+If `core/Build/node_modules` is missing, the script installs it first
+with `runTests.sh -s npm -- ci`.
+
+`run-tests.sh` copies `core/` without `.git` to
+`~/.cache/typo3-preview-token-testkit/` (or `MUTATION_DIR`), about 5 GB
+each, and removes the copies at the end unless `KEEP_COPIES` is set.
+`RUNTESTS_ARGS` passes options to `runTests.sh`, for example
+`RUNTESTS_ARGS="-b docker"`. The scripts also run alone:
+
+```bash
 python3 mutation/mutate-php.py /tmp/copy1 /tmp/copy2
 python3 mutation/mutate-js.py /tmp/copy1
 python3 mutation/mutate-php.py /tmp/copy1 -kredirect   # only mutations with "redirect" in the name
@@ -208,8 +265,14 @@ before each test run. One mutation takes a few minutes.
 
 ## Results with the chain of 17 December 2026
 
+With the state of `core.lock`, in the instance of `setup.sh`, built from
+a fresh clone of the core:
+
+- mini site: checksum `7eed36949b452520` (248 records).
 - guards: 86 of 86 checks passed.
 - interaction: 18 of 18 passed, live as `mini-admin` and in the workspace
   as `mini-editor`.
 - compare: 30 of 30 pages equal, in the same two cases.
-- Mutations: 86 of 86 in PHP and 12 of 12 in TypeScript caught.
+- Mutations: 86 of 86 in PHP and 12 of 12 in TypeScript caught. This
+  full run was made with the same ten patches on the previous base of
+  `main`, before they were rebased onto the base in `core.lock`.

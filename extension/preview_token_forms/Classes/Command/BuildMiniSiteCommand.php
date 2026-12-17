@@ -7,6 +7,7 @@ namespace Bk2k\PreviewTokenForms\Command;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use TYPO3\CMS\Core\Context\Context;
 use TYPO3\CMS\Core\Context\WorkspaceAspect;
@@ -48,6 +49,11 @@ final class BuildMiniSiteCommand extends Command
         parent::__construct();
     }
 
+    protected function configure(): void
+    {
+        $this->addOption('checksum-data', null, InputOption::VALUE_REQUIRED, 'File for the data that the checksum covers, to compare two instances');
+    }
+
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         Bootstrap::initializeBackendAuthentication();
@@ -61,12 +67,13 @@ final class BuildMiniSiteCommand extends Command
             $this->nextContent = $root * 100;
             $this->useWorkspace(0);
             $this->buildLive($root, $title);
+            $this->startVersionsAt($root * 100 + 5000);
             $this->useWorkspace(self::WORKSPACE);
             $this->changeInWorkspace($root);
             $this->useWorkspace(0);
         }
         $output->writeln('Users: mini-admin and mini-editor, password ' . self::PASSWORD . ', workspace "Mini site" (' . self::WORKSPACE . ')');
-        $output->writeln('Checksum: ' . $this->checksum());
+        $output->writeln('Checksum: ' . $this->checksum($input->getOption('checksum-data')));
         if ($this->hasWebhookForRedirects()) {
             $output->writeln('<comment>Warning: a webhook for typo3/redirect-was-hit is active. It is sent during the request, so each redirect waits for it, and the redirects of the mini site may be too slow for the probes.</comment>');
         }
@@ -317,8 +324,20 @@ final class BuildMiniSiteCommand extends Command
     }
 
     /**
-     * Covers the redirects and all fields of the pages and elements except the times of the run
+     * Versions in the workspace get the next free uid. In an empty database, that is the next fixed uid
+     * of the mini site. MySQL and MariaDB start higher if the table has higher uids already.
      */
+    private function startVersionsAt(int $uid): void
+    {
+        $connection = $this->connectionPool->getConnectionForTable('pages');
+        if (!$connection->getDatabasePlatform() instanceof \Doctrine\DBAL\Platforms\AbstractMySQLPlatform) {
+            return;
+        }
+        foreach (['pages', 'tt_content', 'sys_file_reference'] as $table) {
+            $connection->executeStatement('ALTER TABLE ' . $table . ' AUTO_INCREMENT = ' . $uid);
+        }
+    }
+
     private function hasWebhookForRedirects(): bool
     {
         $connection = $this->connectionPool->getConnectionForTable('sys_webhook');
@@ -328,20 +347,49 @@ final class BuildMiniSiteCommand extends Command
         return $connection->count('*', 'sys_webhook', ['webhook_type' => 'typo3/redirect-was-hit', 'disabled' => 0, 'deleted' => 0]) > 0;
     }
 
-    private function checksum(): string
+    /**
+     * Covers what the mini site defines: its pages, elements, file references and redirects with the fields
+     * it sets, and the versions in the workspace. Fields that other extensions add, the times, the file, the
+     * host names, the position of the root pages and the uids of the versions belong to the instance, so the
+     * records are compared in the order of their content. Two instances that print the same checksum have the
+     * same mini site.
+     */
+    private function checksum(?string $file): string
     {
         $connection = $this->connectionPool->getConnectionForTable('pages');
-        $rows = [];
+        $fields = [
+            'pages' => 'uid, pid, sorting, title, slug, doktype, hidden, starttime, endtime, fe_group, extendToSubpages, nav_hide, shortcut, is_siteroot, perms_everybody, sys_language_uid, l10n_parent, deleted, t3ver_oid, t3ver_wsid, t3ver_state, t3ver_stage',
+            'tt_content' => 'uid, pid, sorting, CType, colPos, header, bodytext, hidden, starttime, endtime, fe_group, image, imagewidth, sys_language_uid, l18n_parent, deleted, t3ver_oid, t3ver_wsid, t3ver_state, t3ver_stage',
+            'sys_file_reference' => 'pid, uid_foreign, tablenames, fieldname, crop, deleted, t3ver_oid, t3ver_wsid, t3ver_state',
+        ];
         $between = ' BETWEEN ' . self::TOKEN . ' AND ' . (self::COOKIE + 99);
-        $pages = $connection->executeQuery('SELECT * FROM pages WHERE uid' . $between . ' OR pid' . $between . ' OR l10n_parent' . $between . ' OR t3ver_oid' . $between . ' ORDER BY uid')->fetchAllAssociative();
+        $pages = $connection->executeQuery('SELECT ' . $fields['pages'] . ' FROM pages WHERE uid' . $between . ' OR pid' . $between . ' OR l10n_parent' . $between . ' OR t3ver_oid' . $between . ' ORDER BY uid')->fetchAllAssociative();
         $list = implode(',', array_column($pages, 'uid'));
+        $rows = [];
         foreach (['tt_content', 'sys_file_reference'] as $table) {
-            array_push($rows, ...$connection->executeQuery('SELECT * FROM ' . $table . ' WHERE pid IN (' . $list . ') ORDER BY uid')->fetchAllAssociative());
+            array_push($rows, ...$connection->executeQuery('SELECT ' . $fields[$table] . ' FROM ' . $table . ' WHERE pid IN (' . $list . ') ORDER BY uid')->fetchAllAssociative());
         }
-        array_push($rows, ...$pages, ...$connection->executeQuery('SELECT source_host, source_path, target, target_statuscode FROM sys_redirect WHERE source_path LIKE ' . $connection->quote('/mini/%') . ' ORDER BY uid')->fetchAllAssociative());
+        array_push($rows, ...$pages);
         foreach ($rows as &$row) {
-            unset($row['tstamp'], $row['crdate'], $row['SYS_LASTCHANGED'], $row['uid_local']);
+            if ((int)$row['pid'] === 0) {
+                unset($row['sorting']);
+            }
+            if ((int)$row['t3ver_wsid'] !== 0) {
+                unset($row['uid']);
+            }
         }
-        return substr(hash('sha256', json_encode($rows, JSON_THROW_ON_ERROR)), 0, 16) . ' (' . count($rows) . ' records)';
+        unset($row);
+        array_push($rows, ...$connection->executeQuery('SELECT source_host, source_path, target, target_statuscode FROM sys_redirect WHERE source_path LIKE ' . $connection->quote('/mini/%') . ' ORDER BY uid')->fetchAllAssociative());
+        $hosts = [];
+        foreach ([self::TOKEN => '@TOKEN_HOST@', self::COOKIE => '@BACKEND_HOST@'] as $root => $placeholder) {
+            $hosts[$this->siteFinder->getSiteByRootPageId($root)->getBase()->getHost()] = $placeholder;
+        }
+        $lines = array_map(static fn(array $row): string => strtr(json_encode($row, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES), $hosts), $rows);
+        sort($lines);
+        $json = implode(LF, $lines) . LF;
+        if ($file !== null) {
+            file_put_contents($file, $json);
+        }
+        return substr(hash('sha256', $json), 0, 16) . ' (' . count($rows) . ' records)';
     }
 }
