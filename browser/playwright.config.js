@@ -1,6 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const reportDir = process.env.REPORT_DIR;
+// Name of the run in the reports, e.g. "chain 24fc314 · guards"; run-tests.sh sets it
+const runName = process.env.RUN_NAME ?? 'local';
 
 export default defineConfig({
   testDir: 'tests',
@@ -12,7 +14,13 @@ export default defineConfig({
   reporter: [
     ['list'],
     ['html', { open: 'never', outputFolder: reportDir ? `${reportDir}/report` : 'playwright-report' }],
+    // For ./run-tests.sh compare and ./run-tests.sh report
+    ...(reportDir ? [
+      ['json', { outputFile: `${reportDir}/results.json` }],
+      ['blob', { outputDir: `${reportDir}/blob` }],
+    ] : []),
   ],
+  projects: [{ name: runName }],
   outputDir: reportDir ? `${reportDir}/artifacts` : 'test-results',
   use: {
     ...devices['Desktop Chrome'],

@@ -9,6 +9,8 @@ export BACKEND_HOST=$PROJECT.ddev.site
 export TOKEN_HOST=site-b.$PROJECT.ddev.site
 export BACKEND_URL=https://$BACKEND_HOST
 export TOKEN_SITE_URL=https://$TOKEN_HOST
+# npx prints notices of npm on each call otherwise
+export npm_config_loglevel=error
 
 step() {
   echo "→ $*"

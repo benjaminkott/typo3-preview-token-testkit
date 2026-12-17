@@ -1,6 +1,6 @@
 # The state of TYPO3 core that this kit was tested with.
 # The mutation scripts look for exact lines of this code, and the results in the README hold for it.
-# setup.sh --checkout fetches TIP_REF and checks that it is TIP.
+# setup.sh compares the linked checkout with TIP; README, "Counter-test", uses BASE.
 GERRIT=https://review.typo3.org/Packages/TYPO3.CMS
 BASE=271138e62477faab58a47b0644b53ab5dbc4c723
 TIP=24fc314e590bd87e3e4e59b65004505097696a68

@@ -70,7 +70,8 @@ prints one line per run, writes logs and HTML reports to
 `results/<time>/` and exits with 1 if a test failed.
 `./run-tests.sh deploy` only builds the mini site,
 `./run-tests.sh tests` runs the tests without building it again,
-`./run-tests.sh mutation` checks that the tests cover each guard.
+`./run-tests.sh mutation` checks that the tests cover each guard,
+`./run-tests.sh compare` and `report` put runs side by side.
 
 To remove the test instance: `ddev delete --omit-snapshot --yes` in this
 folder, then `rm -rf build`.
@@ -226,6 +227,38 @@ test makes sure of that.
 Do not run the tests while `runTests.sh` starts or stops containers. A
 change of the container network breaks running requests.
 
+## Look at the results
+
+Each run of `./run-tests.sh` or `./run-tests.sh tests` writes
+`results/<time>/`: a log, an HTML report, `results.json` and a blob
+report for each of `guards`, `admin-live` and `editor-workspace`, and
+`run.json` with the label of the run, the core commit, the checksum of
+the mini site (if it was built in this run) and the arguments. The label
+comes from `core.lock`: `chain 24fc314`, `chain up to 98326 …`,
+`base 271138e` or `core <commit>`; `RUN_LABEL` sets another one. It
+names the run in all reports, together with the case, for example
+`base 271138e · guards`.
+
+```bash
+./run-tests.sh compare                      # the last two runs
+./run-tests.sh compare 2026-12-17-111730 2026-12-17-111849 last
+./run-tests.sh report                       # the last run as one report
+./run-tests.sh report 2026-12-17-111730 2026-12-17-111849
+./run-tests.sh show                         # http://127.0.0.1:9400/
+```
+
+- `compare` prints a summary and writes `results/compare-<time>/`: one
+  line per test, one column per run, the differences first, with the
+  error message and a link to the test in the HTML report of its run.
+- `report` merges the blob reports of the runs into one Playwright HTML
+  report in `results/report-<time>/`; each test appears once per run,
+  marked with the label, and can be filtered by it.
+- `show` serves `results/` on `127.0.0.1`. The traces in the reports
+  need http; the comparison page also opens as a file.
+
+For the counter-test, run the tests once with the chain and once
+without it, then `./run-tests.sh compare`.
+
 ### Known differences that are no errors
 
 - The workspace preview shows the live page next to the version in the
@@ -294,6 +327,8 @@ git -C ../typo3-core-base checkout <BASE from core.lock>
 ./setup.sh ../typo3-core-base     # warns that the checkout is not the TIP
 ./run-tests.sh tests
 ./setup.sh ../typo3-core          # link the core with the chain again
+./run-tests.sh tests
+./run-tests.sh compare            # base against chain, test by test
 ```
 
 The mini site is built the same way, as it does not use classes of the
