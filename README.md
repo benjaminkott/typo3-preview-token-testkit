@@ -632,7 +632,7 @@ same `PreviewTokenIssuer::issueIfRequired()`. With this state, one
   "View" button of the edit form, and its version in the workspace. The
   copies of the page that the cookie control of the guards makes are
   removed again.
-- Mutations: `make mutation` with two copies of the chain of
-  `core.lock`, `RUNTESTS_ARGS="-b docker"`: 92 of 92 in PHP and 14 of
+- Mutations: `make mutation` with two copies of the chain before the
+  rebase (PS 29/8/11/10; all mutations fit the rebased code, too), `RUNTESTS_ARGS="-b docker"`: 92 of 92 in PHP and 14 of
   14 in TypeScript caught. Each removed guard made at least one test
   fail.
