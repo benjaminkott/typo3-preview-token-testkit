@@ -270,12 +270,47 @@ code changed and the mutation needs an update.
 The JavaScript tests load the compiled files, so `mutate-js.py` builds
 before each test run. One mutation takes a few minutes.
 
+## Counter-test: a core without the chain
+
+The probes must fail on a core without the chain, otherwise they prove
+nothing. Link a checkout at `BASE` of `core.lock`, the commit on `main`
+the chain is based on:
+
+```bash
+git clone https://github.com/TYPO3/typo3.git ../typo3-core-base
+git -C ../typo3-core-base checkout <BASE from core.lock>
+./setup.sh ../typo3-core-base     # warns that the checkout is not the TIP
+./run-tests.sh probes
+./setup.sh ../typo3-core          # link the core with the chain again
+```
+
+The mini site is built the same way, as it does not use classes of the
+chain. Expected, and seen on 17 December 2026 with the base of
+`core.lock` (short runs, not the full probes):
+
+- interaction: `1 FAILED`, `run completed -> module shows "Page Not
+  Found"`: the hidden page on the second host is not shown in the
+  preview module.
+- guards: no token is issued, so `valid token in the frame shows the
+  page` and every check that needs a token fail (14 of 16 checks in the
+  sections "The token itself" and "Only for its address"). Checks that
+  only require that a page stays hidden, such as `no token: hidden page
+  stays hidden`, pass without the chain as well.
+- compare: hidden pages answer 404 with the token parameter and 200 with
+  the backend cookie, so they are `DIFFERENT`.
+
+`run-tests.sh` ends with exit code 1.
+
 ## Results with the chain of 17 December 2026
 
 With the state of `core.lock`, in the instance of `setup.sh`, built from
 a fresh clone of the core:
 
-- mini site: checksum `f867d5ae70aec0b7` (248 records).
+- mini site: checksum `f867d5ae70aec0b7` (248 records), with the users
+  `admin` and `editor`. The probe results below were measured before
+  the users were renamed to `admin` and `editor`, with the same pages
+  and content; after the renaming only the section "The token itself"
+  of guards was run again, and passed.
 - guards: 86 of 86 checks passed.
 - interaction: 18 of 18 passed, live as `admin` and in the workspace
   as `editor`.

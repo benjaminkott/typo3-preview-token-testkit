@@ -10,7 +10,7 @@ export default async (page0, cfg) => {
     await page.waitForURL(/typo3\/(main|module)/,{timeout:15000}); await page.waitForTimeout(1500); return {ctx,page}; };
   const ajax=(p,body)=>p.evaluate(async b=>{ const r=await fetch(TYPO3.settings.ajaxUrls.preview_token,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(b)}); let j=null; try{j=await r.json();}catch{} return {status:r.status,address:j?.address??null}; },body);
   const FRAME={'Sec-Fetch-Dest':'iframe','Sec-Fetch-Mode':'navigate','Sec-Fetch-Site':'cross-site'};
-  const visitor=await browser.newContext({ignoreHTTPSErrors:true}); const get=async(url,headers=FRAME,o={})=>{ const r=await visitor.request.get(url,{headers,maxRedirects:0,failOnStatusCode:false,...o}); return {status:r.status(),text:await r.text(),h:r.headers(),all:r.headersArray()}; };
+  const visitor=await browser.newContext({ignoreHTTPSErrors:true}); const get=async(url,headers=FRAME,o={})=>{ if(typeof url!=='string') return {status:'no token',text:'',h:{},all:[]}; const r=await visitor.request.get(url,{headers,maxRedirects:0,failOnStatusCode:false,...o}); return {status:r.status(),text:await r.text(),h:r.headers(),all:r.headersArray()}; };
   const shows=(r,t='Text of Hidden')=>r.status===200&&r.text.includes(t);
   let E; try { E=await login('editor'); } catch(e) { return 'LOGIN FAILED '+e.message.slice(0,200); }
   const tok=async(a=HIDDEN,pageId=P_HIDDEN,origin=OWN)=>(await ajax(E.page,{address:a,origin,pageId})).address;
@@ -27,11 +27,11 @@ export default async (page0, cfg) => {
   r=await get(t); check('used token again',r.status===403&&!shows(r),r.status);
   t=await tok(); const race=await Promise.all(Array.from({length:12},()=>get(t))); check('12 requests at the same time, one gets the page',race.filter(x=>shows(x)).length===1&&race.every(x=>[200,403].includes(x.status)),race.map(x=>x.status).join(' '));
   for(const [n,v] of [['empty','='],['invented','='+'a'.repeat(64)],['array','[]=x'],['long','='+'a'.repeat(6000)],['NUL','=%00'],['bad UTF-8','=%ff%fe'],['SQL',"=' OR 1=1 -- "]]){ r=await get(HIDDEN+'?__t3ct'+v); check('wrong token, '+n,r.status===403&&!shows(r),r.status); }
-  t=await tok(); r=await get(t.replace('__t3ct','__T3CT')); check('other spelling of the parameter',!shows(r),r.status);
+  t=await tok(); r=await get(t?.replace('__t3ct','__T3CT')); check('other spelling of the parameter',!shows(r),r.status);
   });
   await section('Only for its address',60,async()=>{
-  for(const [n,a] of [['another hidden page','/mini/pages/scheduled'],['the visible root page','/mini/'],['the German page','/mini/de/pages']]){ t=await tok(); r=await get(OWN+a+'?'+t.split('?')[1]); check('token used on '+n,r.status===403,r.status); }
-  t=await tok(); r=await get(H+'/mini/pages/hidden?'+t.split('?')[1]); check('token used on another host',r.status===403&&!shows(r),r.status);
+  for(const [n,a] of [['another hidden page','/mini/pages/scheduled'],['the visible root page','/mini/'],['the German page','/mini/de/pages']]){ t=await tok(); r=await get(OWN+a+'?'+t?.split('?')[1]); check('token used on '+n,r.status===403,r.status); }
+  t=await tok(); r=await get(H+'/mini/pages/hidden?'+t?.split('?')[1]); check('token used on another host',r.status===403&&!shows(r),r.status);
   });
   await section('Only in the frame of the backend',60,async()=>{
   t=await tok(); r=await get(t,{'Sec-Fetch-Dest':'document','Sec-Fetch-Mode':'navigate','Sec-Fetch-Site':'none'}); check('opened in a window: redirect without token',r.status===303&&r.h.location===HIDDEN&&r.h['referrer-policy']==='no-referrer',r.status+' '+r.h.location);

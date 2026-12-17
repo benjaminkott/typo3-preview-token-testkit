@@ -26,7 +26,7 @@ export default async (page0, cfg) => {
   const clean=(d,peer)=>{ if(!d?.dbg) return d; const g=structuredClone(d.dbg); for(const k of ['authenticated by','backend window','token is for','workspace keyword (ADMCMD_prev)']) delete g.preview[k]; delete g['backend user'].class; for(const k of ['address','Sec-Fetch-Site','Referer','cookies']) delete g.request[k]; delete g.page.site; delete g['what is visible'].date; delete g['cache and version']['why not']; delete g['cache and version'].checkout;
     // A visitor sees the page, so the address has no token and no backend user. With a token the user is read-only and nothing is cached.
     const by=d.dbg.preview['authenticated by']; if(by.startsWith('nobody')||peer?.startsWith('nobody')) { delete g['backend user']; delete g['cache and version']['page cache allowed']; } else { if(by==='token'&&(g['backend user']['may edit this page']||g['cache and version']['page cache allowed'])) g.GUARD='token user may write or page is cached'; delete g['backend user']['may edit this page']; delete g['cache and version']['page cache allowed']; } for(const k of ['uid','uid of the version','uid of the translation']) g.page[k]=g.page[k]>0; return {...d,dbg:g}; };
-  const same=s=>JSON.stringify(s).replace(/Mini site \((own host, token|backend host, cookie)\)/g,'ROOT');
+  const same=s=>String(JSON.stringify(s)).replace(/Mini site \((own host, token|backend host, cookie)\)/g,'ROOT');
   let equal=0, menus=new Map();
   const PART=cfg.part, ALL=[...OFF.map(o=>[o,0]),[61,1],[62,1],[63,1]];
   for(const [o,l] of PART?ALL.slice(...PART):ALL){ const t=await read(9200+o,l), c=await read(9300+o,l), n=o+(l?' de':'');
