@@ -108,7 +108,7 @@ function recordDocuments(context) {
 
 const carriesToken = (request) => `${request.url()} ${request.postData() ?? ''}`.includes(TOKEN_PARAMETER);
 
-test.describe('Navigation', about('Every way from the hidden navigation page (52) to the next page, inside the frame of the preview module. Each new page has to show with a token, in the workspace of the user.'), () => {
+test.describe('Navigation', about('Every way from the hidden navigation page (52) to the next page, inside the frame of the preview module. Each new page has to show with a token, in the workspace of the user.', 'preview-module'), () => {
   test.beforeEach(() => openModule(NAVIGATION_PAGE, NAVIGATION));
 
   for (const id of WAYS_TO_HIDDEN) {
@@ -199,7 +199,7 @@ test.describe('Navigation', about('Every way from the hidden navigation page (52
   });
 });
 
-test.describe('Forms', about('The forms of the hidden forms page (54), sent inside the frame of the preview module, with values that need encoding (& < % + ü ? #).'), () => {
+test.describe('Forms', about('The forms of the hidden forms page (54), sent inside the frame of the preview module, with values that need encoding (& < % + ü ? #).', 'preview-module'), () => {
   test.beforeEach(() => openModule(FORMS_PAGE, FORMS));
 
   const forms = [
@@ -288,7 +288,7 @@ test.describe('Forms', about('The forms of the hidden forms page (54), sent insi
   });
 });
 
-test.describe('Login', about('The login of felogin on a hidden page (71), inside the frame of the preview module.'), () => {
+test.describe('Login', about('The login of felogin on a hidden page (71), inside the frame of the preview module.', 'preview-module'), () => {
   test.beforeEach(() => openModule(LOGIN_PAGE, LOGIN));
   // The session of the frontend user must not reach the other tests
   test.afterEach(({ backendUser }) => backendUser.context.clearCookies({ name: 'fe_typo_user' }));
@@ -314,7 +314,7 @@ test.describe('Login', about('The login of felogin on a hidden page (71), inside
   });
 });
 
-test.describe('Search', about('indexed_search on a hidden page (73), inside the frame of the preview module. A visitor first puts the visible page (72) into the index.'), () => {
+test.describe('Search', about('indexed_search on a hidden page (73), inside the frame of the preview module. A visitor first puts the visible page (72) into the index.', 'preview-module'), () => {
   // A visitor puts the visible page into the search index
   test.beforeAll(async ({ visitor }) => {
     const tab = await visitor.newPage();

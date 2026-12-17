@@ -32,6 +32,8 @@ export default class TestListReporter {
         // What the describe blocks are about and what the test checks (fixtures.js: about(), checks())
         about: texts(test.annotations, 'about'),
         checks: texts(test.annotations, 'checks'),
+        // The way through the backend (support/ways.js): the one of the test, else the one of its describe block
+        way: test.annotations.filter((annotation) => annotation.type === 'way').at(-1)?.description ?? '',
         // What the test found, from annotations of the type "result"
         note: texts(result?.annotations ?? test.annotations, 'result'),
         duration: result?.duration ?? null,

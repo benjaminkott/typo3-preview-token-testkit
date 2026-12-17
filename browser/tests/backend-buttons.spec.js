@@ -99,7 +99,7 @@ function expectShownWithToken(shown, heading) {
 
 const tokenOf = (shown) => new URL(shown.page.url).searchParams.get(TOKEN_PARAMETER);
 
-test.describe('Page module', about('The "View" buttons of the backend open a page in a new window. Live, a hidden page opens through /typo3/preview with a token. In the workspace each button opens /typo3/workspace/preview-control: a frame with a token and a live frame without one.'), () => {
+test.describe('Page module', about('The "View" buttons of the backend open a page in a new window. Live, a hidden page opens through /typo3/preview with a token. In the workspace each button opens /typo3/workspace/preview-control: a frame with a token and a live frame without one.', 'page-module'), () => {
   test('"View webpage" of a hidden page', checks('The button in the page module opens the hidden page "Hidden" with a token, in the workspace of the user; the address of the window has no token.'), async () => {
     await openModule(`/typo3/module/web/layout?id=${HIDDEN}`);
     expectShownWithToken(await openWindow(() => moduleFrame().locator(VIEW).first().click()), 'Hidden');
@@ -143,7 +143,7 @@ test.describe('Page module', about('The "View" buttons of the backend open a pag
   });
 });
 
-test.describe('List module', () => {
+test.describe('List module', about('Buttons and actions of the list module.', 'list-module'), () => {
   test('"View webpage" of a hidden page', checks('The button in the list module opens the hidden page "Content hidden page" with a token.'), async () => {
     await openModule(`/typo3/module/content/records?id=${CONTENT_HIDDEN_PAGE}`);
     expectShownWithToken(await openWindow(() => moduleFrame().locator(VIEW).first().click()), 'Content hidden page');
@@ -164,7 +164,7 @@ test.describe('List module', () => {
     }
   });
 
-  test('context menu "Show" of a content element on a hidden page', checks('"Show" in the context menu of a content element opens its hidden page with a token.'), async () => {
+  test('context menu "Show" of a content element on a hidden page', checks('"Show" in the context menu of a content element opens its hidden page with a token.', 'context-menu'), async () => {
     await openModule(`/typo3/module/content/records?id=${CONTENT_HIDDEN_PAGE}`);
     const row = moduleFrame().locator('tr[data-table="tt_content"]', { hasText: 'Element visible' }).first();
     await row.locator('[data-contextmenu-trigger]').click();
@@ -173,7 +173,7 @@ test.describe('List module', () => {
   });
 });
 
-test.describe('Page tree and edit form', () => {
+test.describe('Page tree and edit form', about('The context menu of the page tree and the edit form of a page.', 'context-menu'), () => {
   test('context menu "Show" of a hidden page in the page tree', checks('"Show" in the context menu of the page tree opens the hidden page with a token.'), async () => {
     await openModule(`/typo3/module/web/layout?id=${HIDDEN}`);
     await backend.page.locator(`[role="treeitem"][data-id="${HIDDEN}"]`).click({ button: 'right' });
@@ -181,7 +181,7 @@ test.describe('Page tree and edit form', () => {
     expectShownWithToken(await openWindow(() => show.click()), 'Hidden');
   });
 
-  test('"View" in the edit form of a hidden page', checks('"View" in the edit form saves the page and opens it with a token. It has a page of its own (21), as the save changes the record.'), async () => {
+  test('"View" in the edit form of a hidden page', checks('"View" in the edit form saves the page and opens it with a token. It has a page of its own (21), as the save changes the record.', 'edit-form'), async () => {
     await backend.page.goto(`${env.backend}/typo3/record/edit?edit[pages][${HIDDEN_FOR_THE_EDIT_FORM}]=edit`);
     const view = moduleFrame().locator('.t3js-editform-view');
     await expect(view).toBeVisible();

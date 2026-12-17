@@ -127,7 +127,7 @@ function differences(withToken, withCookie, path = '') {
 
 const cases = [...PAGES.map((offset) => [offset, 0]), ...GERMAN_PAGES.map((offset) => [offset, 1])];
 for (const [offset, language] of cases) {
-  test(`page ${offset}${language ? ' de' : ''}`, checks(`"${TITLES[offset]}"${language ? ' in German' : ''}: the preview with a token (page ${TOKEN_ROOT + offset} on its own host) shows the same as the preview with the cookie (page ${COOKIE_ROOT + offset} on the host of the backend): heading, menu, breadcrumb, languages, elements and the debug panel, without the fields that differ by design. With a token, the user may not edit and the page is not cached.`), async () => {
+  test(`page ${offset}${language ? ' de' : ''}`, checks(`"${TITLES[offset]}"${language ? ' in German' : ''}: the preview with a token (page ${TOKEN_ROOT + offset} on its own host) shows the same as the preview with the cookie (page ${COOKIE_ROOT + offset} on the host of the backend): heading, menu, breadcrumb, languages, elements and the debug panel, without the fields that differ by design. With a token, the user may not edit and the page is not cached.`, 'preview-module'), async () => {
     const withToken = await readPreview(TOKEN_ROOT + offset, language);
     const withCookie = await readPreview(COOKIE_ROOT + offset, language);
     test.info().annotations.push({

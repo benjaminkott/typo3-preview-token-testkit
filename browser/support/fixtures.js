@@ -4,12 +4,19 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test as base, expect } from '@playwright/test';
 import * as env from './env.js';
+import { WAYS } from './ways.js';
 
-/** Details of a test: what it checks, shown in the HTML report and on the comparison page. */
-export const checks = (description) => ({ annotation: { type: 'checks', description } });
+/** Annotations of a test or describe block, with the way through the backend (ways.js) if one is given. */
+function details(type, description, way) {
+  if (way && !(way in WAYS)) throw new Error(`Unknown way "${way}", see support/ways.js`);
+  return { annotation: [{ type, description }, ...(way ? [{ type: 'way', description: way }] : [])] };
+}
 
-/** Details of a describe block: what its tests are about. */
-export const about = (description) => ({ annotation: { type: 'about', description } });
+/** Details of a test: what it checks and, if not the one of its describe block, its way through the backend. */
+export const checks = (description, way) => details('checks', description, way);
+
+/** Details of a describe block: what its tests are about and their way through the backend. */
+export const about = (description, way) => details('about', description, way);
 
 // Two logins of the same user at the same moment both insert a registry entry of the user
 // (core-formProtectionSessionToken:<uid>), and the second one fails with a duplicate key. So the workers log
