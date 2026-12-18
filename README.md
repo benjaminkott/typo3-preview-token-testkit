@@ -161,12 +161,25 @@ make mutation N=1 MUTATION_FILTER=redirect        # only some guards
 
 ## Last result
 
-State of `core.lock` (97235 PS 30, 98766 PS 9, 98325 PS 12, 98719 PS 11
+State of `core.lock` (97235 PS 31, 98766 PS 10, 98325 PS 13, 98719 PS 12
 on `main` of 18 December 2026):
 
 | Checkout | Result |
 |---|---|
-| the whole chain | 341 of 341 passed |
-| 97235 alone | 288 passed, 53 failed; all 53 need 98325 (the next page in the frame) |
-| base without the chain | 104 passed, 205 failed, 32 skipped |
-| mutations | 92 of 92 in PHP and 14 of 14 in TypeScript caught (run on PS 29/8/11/10; they fit the rebased code) |
+| the whole chain | 383 of 383 passed |
+| 97235 alone | 300 passed, 83 failed; they need the later changes: the next page in the frame (98325) and the preview on redirects (98766) |
+| base without the chain | 104 passed, 247 failed, 32 did not run |
+| mutations | 99 of 99 in PHP and 17 of 17 in TypeScript caught |
+
+In the full mutation run, "page: opens the live page if the backend does
+not answer" did not build. The mutation was changed and run again alone,
+and was caught then.
+
+The browser tests do not cover:
+
+- "This preview is not available." from the Preview module itself and
+  from the workspace preview itself: a backend user without any workspace
+  cannot open the module;
+- `PreviewFrame.reload()`, which the workspace preview calls after
+  workspace actions;
+- the end of the limit of 20 tokens after a minute.
