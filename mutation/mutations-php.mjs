@@ -52,6 +52,8 @@ const COOKIE_SCOPE = `${SYSEXT}/core/Classes/Http/CookieScope.php`;
 const ISSUER = `${SYSEXT}/backend/Classes/Preview/PreviewTokenIssuer.php`;
 const TOKEN_CONTROLLER = `${SYSEXT}/backend/Classes/Controller/PreviewTokenController.php`;
 const PAGE_CONTROLLER = `${SYSEXT}/backend/Classes/Controller/PreviewPageController.php`;
+const VIEW_MODULE = `${SYSEXT}/viewpage/Classes/Controller/ViewModuleController.php`;
+const WORKSPACE_PREVIEW_PAGE = `${SYSEXT}/workspaces/Classes/Controller/PreviewController.php`;
 const PAGE_TEMPLATE = `${SYSEXT}/backend/Resources/Private/Templates/PreviewPage/Show.fluid.html`;
 const AJAX_ROUTES = `${SYSEXT}/backend/Configuration/Backend/AjaxRoutes.php`;
 const AUTHENTICATOR = `${SYSEXT}/frontend/Classes/Middleware/PreviewTokenAuthenticator.php`;
@@ -59,6 +61,7 @@ const TOKEN_USER = `${SYSEXT}/frontend/Classes/Authentication/PreviewTokenUserAu
 const PAGE_PERMISSIONS = `${SYSEXT}/frontend/Classes/Middleware/PreviewTokenPagePermissions.php`;
 const REQUEST_CHECK = `${SYSEXT}/frontend/Classes/Preview/PreviewRequestCheck.php`;
 const REQUEST_KIND = `${SYSEXT}/frontend/Classes/Preview/PreviewRequestKind.php`;
+const DENIAL_PAGE = `${SYSEXT}/frontend/Classes/Preview/PreviewDenialPage.php`;
 const FILE_GUARD = `${SYSEXT}/frontend/Classes/EventListener/PreviewTokenUserFileGuard.php`;
 const EXT_LOCALCONF = `${SYSEXT}/frontend/ext_localconf.php`;
 const NAVIGATION_SCRIPT = `${SYSEXT}/frontend/Classes/Middleware/PreviewNavigationScript.php`;
@@ -84,7 +87,7 @@ export const MUTATIONS = [
   { name: "short token value", file: TOKEN_SERVICE, from: "generateRandomHexString(64)", to: "generateRandomHexString(8)", tests: "CO" },
   { name: "debug output shows the session", file: TOKEN, from: "return ['backendSessionId' => '(hidden)'] + get_object_vars($this);", to: "return get_object_vars($this);", tests: "CO UN" },
   { name: "redirect extends the life of the token", file: TOKEN, from: "(string)$uri, $this->expires)", to: "(string)$uri)", tests: "CO FE" },
-  { name: "missing table gives an error", file: TOKEN_SERVICE, from: "throw new PreviewTokenDeniedException(PreviewDenialReason::Invalid, 'Table of", to: "throw $exception; throw new PreviewTokenDeniedException(PreviewDenialReason::Invalid, 'Table of", tests: "CO FE" },
+  { name: "missing table gives an error", file: TOKEN_SERVICE, from: "throw new PreviewTokenDeniedException(PreviewDenialReason::NotAvailable, 'Table of", to: "throw $exception; throw new PreviewTokenDeniedException(PreviewDenialReason::NotAvailable, 'Table of", tests: "CO FE" },
   // Token fits only its address
   { name: "token opens another address", file: REQUEST_CHECK, from: "!$token->isIssuedFor($request->getUri())", to: "false", tests: "FE" },
   { name: "host not compared", file: TOKEN, from: "strtolower($host) . ':'", to: "':'", tests: "UN" },
@@ -117,7 +120,7 @@ export const MUTATIONS = [
   { name: "DataHandler: records", file: EXT_LOCALCONF, from: "$GLOBALS['TYPO3_CONF_VARS']['SC_OPTIONS']['t3lib/class.t3lib_tcemain.php']['processDatamapClass']['typo3-frontend/preview-token-user'] = PreviewTokenUserDataHandlerGuard::class;", to: "", tests: "FE" },
   { name: "DataHandler: commands", file: EXT_LOCALCONF, from: "$GLOBALS['TYPO3_CONF_VARS']['SC_OPTIONS']['t3lib/class.t3lib_tcemain.php']['processCmdmapClass']['typo3-frontend/preview-token-user'] = PreviewTokenUserDataHandlerGuard::class;", to: "", tests: "FE" },
   { name: "workspace change", file: TOKEN_USER, from: "return (int)$workspaceId === $this->lockedWorkspace && parent", to: "return parent", tests: "FE" },
-  { name: "workspace without access", file: TOKEN_USER, from: "throw new PreviewTokenDeniedException(PreviewDenialReason::UserNotAvailable, 'Backend user of the preview token cannot enter", to: "parent::setWorkspace($workspaceId); return; throw new PreviewTokenDeniedException(PreviewDenialReason::UserNotAvailable, 'Backend user of the preview token cannot enter", tests: "FE" },
+  { name: "workspace without access", file: TOKEN_USER, from: "throw new PreviewTokenDeniedException(PreviewDenialReason::NotAvailable, 'Backend user of the preview token cannot enter", to: "parent::setWorkspace($workspaceId); return; throw new PreviewTokenDeniedException(PreviewDenialReason::NotAvailable, 'Backend user of the preview token cannot enter", tests: "FE" },
   { name: "user settings", file: TOKEN_USER, from: "// The user is read-only", to: "parent::writeUC();", tests: "FE" },
   { name: "session data", file: TOKEN_USER, from: "$this->setSessionData($key, $data);", to: "parent::setAndSaveSessionData($key, $data);", tests: "FE" },
   { name: "check() tables_modify", file: TOKEN_USER, from: "$type !== 'tables_modify' && ", to: "", tests: "FE" },
@@ -158,6 +161,14 @@ export const MUTATIONS = [
   { name: "cookie scope: host that ends like the domain", file: COOKIE_SCOPE, from: "str_ends_with($host, '.' . $domain)", to: "str_ends_with($host, $domain)", tests: "UN" },
   { name: "cookie scope: subdomain of a host-only cookie", file: COOKIE_SCOPE, from: "if ($this->hostOnly)", to: "if (false)", tests: "UN" },
   { name: "cookie scope: path that starts alike", file: COOKIE_SCOPE, from: "return $path[strlen($this->path)] === '/';", to: "return true;", tests: "UN" },
+  // Denials: 403 with the message of the reason
+  { name: "denial: site answers 200", file: DENIAL_PAGE, from: "new HtmlResponse($html, 403)", to: "new HtmlResponse($html)", tests: "FE" },
+  { name: "denial: site shows one message for both reasons", file: DENIAL_PAGE, from: "$reason->getLabel()", to: "'core.preview:denied.notAvailable'", tests: "FE" },
+  { name: "denial: page out of scope asks for a new token", file: DENIAL_PAGE, from: "$reason !== PreviewDenialReason::NotAvailable", to: "false", tests: "FE" },
+  { name: "denial: preview page shows one message for both reasons", file: PAGE_CONTROLLER, from: "$reason->getLabel()", to: "'core.preview:denied.notAvailable'", tests: "BE" },
+  { name: "denial: page without access is not named as out of scope", file: ISSUER, from: "PreviewDenialReason::OutOfScope, 'The backend user may not preview", to: "PreviewDenialReason::NotAvailable, 'The backend user may not preview", tests: "BE" },
+  { name: "denial: preview module answers 200", file: VIEW_MODULE, from: "->withStatus(403)", to: "", tests: "BE" },
+  { name: "denial: workspace preview answers 200", file: WORKSPACE_PREVIEW_PAGE, from: "$workspaceFrame['denialLabel'] === null ? 200 : 403", to: "200", tests: "BE" },
   // Files
   ...FILE_EVENTS.map((event) => ({
     name: `files: ${event}`,
