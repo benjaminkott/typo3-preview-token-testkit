@@ -234,7 +234,7 @@
         rank: 1000 - index,
       };
     }
-    return { title: `Core ${short}`, detail: 'not in core.lock', rank: 2000 };
+    return { title: `Core ${short}`, detail: 'not in core.lock', rank: 2000, other: true };
   }
 
   // One run per scenario: of its runs of all tests (runs with GREP, PROJECT, ... belong to none), the newest that
@@ -250,8 +250,13 @@
       scenario.runs.sort((a, b) => b.name.localeCompare(a.name));
       scenario.run = scenario.runs.find((run) => isLive(run) && !isStale(run)) ?? scenario.runs.find((run) => !isLive(run)) ?? scenario.runs[0];
     }
-    return [...scenarios.values()].sort((a, b) => a.rank - b.rank || a.key.localeCompare(b.key));
+    // Runs of earlier patch sets and bases stay in results/, but only the states of core.lock are scenarios.
+    // Another core is shown while it runs, and with ?all in the address.
+    const every = [...scenarios.values()].sort((a, b) => a.rank - b.rank || a.key.localeCompare(b.key));
+    return every.filter((scenario) => showAll || !scenario.other || (isLive(scenario.run) && !isStale(scenario.run)));
   }
+
+  const showAll = new URLSearchParams(location.search).has('all');
 
   // Scenarios hidden with their checkbox, kept in the address (?hide=<commit>,<commit>)
   const hidden = new Set(new URLSearchParams(location.search).get('hide')?.split(',').filter(Boolean) ?? []);
@@ -297,6 +302,7 @@
     state.mode ??= data.rows.some(differs) ? 'different' : 'all';
     render();
     const url = new URL(location.origin + location.pathname);
+    if (showAll) url.searchParams.set('all', '1');
     if (hidden.size) url.searchParams.set('hide', [...hidden].join(','));
     history.replaceState(null, '', url);
   }

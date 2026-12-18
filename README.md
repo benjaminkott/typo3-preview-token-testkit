@@ -108,7 +108,10 @@ DDEV serves `results/` at
 project runs. The page compares the runs side by side, one column per
 core checkout, with filters for differences and failed tests. Each run
 of `make test` writes `results/<time>/` with its log, HTML report and
-traces. `results/` cleans itself and keeps one full run per core commit.
+traces. `results/` cleans itself and keeps one full run per core commit
+of `core.lock`; runs of other commits go once they are older than
+`core.lock`. The page shows only the commits of `core.lock`, with
+`/?all=1` every run of all tests.
 
 ## Counter-test
 

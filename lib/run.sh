@@ -130,7 +130,7 @@ run_clean() {
 }
 
 # After each command: keeps one run per scenario, the newest finished run of all tests (no arguments) of each core
-# commit, and the runs that have not finished; of the runs with arguments (GREP, PROJECT, ...) the newest KEEP_RUNS
+# commit in core.lock or tested since core.lock changed, and the runs that have not finished; of the runs with arguments (GREP, PROJECT, ...) the newest KEEP_RUNS
 # (default 3); the newest merged report, the runs by hand and the setup logs. Removes the rest. CLEAN=no switches it
 # off.
 auto_clean() {
@@ -155,6 +155,11 @@ auto_clean() {
       continue
     fi
     core=$(json_field "$dir" core)
+    # A state that core.lock no longer names. A run newer than core.lock stays: it may be of the next patch sets,
+    # tested before core.lock names them.
+    if [[ "$BASE $TIP $CHAIN" != *"$core"* ]] && [ ! "$dir/run.json" -nt "$KIT/core.lock" ]; then
+      continue
+    fi
     case "$seen" in *" $core "*) continue ;; esac
     seen+="$core "
     names+=" $(basename "$dir")"
