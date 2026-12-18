@@ -161,19 +161,15 @@ make mutation N=1 MUTATION_FILTER=redirect        # only some guards
 
 ## Last result
 
-State of `core.lock` (97235 PS 31, 98766 PS 10, 98325 PS 13, 98719 PS 12
+State of `core.lock` (97235 PS 32, 98766 PS 11, 98325 PS 14, 98719 PS 13
 on `main` of 18 December 2026):
 
 | Checkout | Result |
 |---|---|
-| the whole chain | 383 of 383 passed |
-| 97235 alone | 300 passed, 83 failed; they need the later changes: the next page in the frame (98325) and the preview on redirects (98766) |
-| base without the chain | 104 passed, 247 failed, 32 did not run |
-| mutations | 99 of 99 in PHP and 17 of 17 in TypeScript caught |
-
-In the full mutation run, "page: opens the live page if the backend does
-not answer" did not build. The mutation was changed and run again alone,
-and was caught then.
+| the whole chain | 421 of 421 passed |
+| 97235 alone | 338 passed, 83 failed; they need the later changes: the next page in the frame (98325) and the preview on redirects (98766) |
+| base without the chain | 122 passed, 249 failed, 50 did not run |
+| mutations | 106 of 106 in PHP and 17 of 17 in TypeScript caught |
 
 The browser tests do not cover:
 
@@ -185,4 +181,8 @@ The browser tests do not cover:
 - the end of the limit of 20 tokens after a minute;
 - the preview while the database has no table for the tokens, and an
   address on a foreign host that an event listener sets. Functional tests
-  of the core cover both.
+  of the core cover both;
+- a page of another site of the installation that the user may not see;
+- the questions to the security voters in a workspace, they run only in
+  the live workspace;
+- how many requests a double click on a submit button sends.
