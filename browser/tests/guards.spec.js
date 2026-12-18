@@ -64,14 +64,16 @@ async function previewPageLink(editor) {
 }
 
 /**
- * Address with a new token for the hidden page, or null: the editor opens the link of the "View" button of the
- * preview module, and the address of the frame on that backend page has the token. Nothing loads the frame, so the
- * token is unused.
+ * Address with a new token, by default for the hidden page, or null: the editor opens the link of the "View" button
+ * of the preview module, with `address` in it, and the address of the frame on that backend page has the token.
+ * Nothing loads the frame, so the token is unused.
  */
-async function tokenFromPreviewPage(editor) {
+async function tokenFromPreviewPage(editor, address = hidden) {
   const link = await previewPageLink(editor);
   if (!link) return null;
-  const response = await editor.context.request.get(link, noRedirect);
+  const url = new URL(link);
+  url.searchParams.set('url', address);
+  const response = await editor.context.request.get(url.href, noRedirect);
   const src = (await response.text()).match(/<iframe[^>]*\ssrc="([^"]*)"/)?.[1]?.replaceAll('&amp;', '&');
   return src?.includes(`${TOKEN_PARAMETER}=`) ? new URL(src, env.backend).href : null;
 }
@@ -584,7 +586,7 @@ const MINI_WORKSPACE = 9200;
 const publicPageCases = [
   { user: 'editor', workspace: 0, page: WITHOUT_RIGHT, denied: ['/mini/interaction/hidden-without-access-for-editor'] },
   { user: 'workspace-editor', workspace: MINI_WORKSPACE, page: WITHOUT_RIGHT, denied: ['/mini/interaction/hidden-without-access-for-editor'] },
-  { user: 'mount-editor', workspace: 0, page: OUTSIDE_MOUNTS, denied: ['/mini/content/content-hidden-page'] },
+  { user: 'mount-editor', workspace: 0, page: OUTSIDE_MOUNTS, denied: ['/mini/content/content-hidden-page', '/mini/de/languages-de/hidden-translation-de'] },
   // Both are public only in the workspace
   { user: 'mount-editor', workspace: MINI_WORKSPACE, page: OUTSIDE_MOUNTS, denied: ['/mini/workspace/shown-in-workspace', '/mini/workspace/new-in-workspace'] },
 ];
@@ -613,9 +615,12 @@ for (const { user, workspace, page: publicPage, denied } of publicPageCases) {
       await session?.context.close();
     });
 
-    /** Answer of the site to a token of the user for an address of the site. */
+    /**
+     * Answer of the site to a token of the user for an address of the site. Live, the token comes from the preview
+     * page, which 97235 already has. A workspace has no such page.
+     */
     async function visitWithToken(visitor, address, query = '') {
-      const withToken = await tokenFor(session, address);
+      const withToken = await (workspace ? tokenFor(session, address) : tokenFromPreviewPage(session, address));
       expect(withToken, 'the backend issues a token').toContain(`${TOKEN_PARAMETER}=`);
       return visit(visitor, withToken + query);
     }
@@ -678,7 +683,7 @@ for (const { user, workspace, page: publicPage, denied } of publicPageCases) {
     test('simulated date and group have no effect', checks('The address of "Content visible page" has a date in 2031 and a frontend user group. editor, who has access, sees the scheduled element and the one of the group (control). mount-editor sees the page as a visitor does, without both.'), async ({ editor, visitor }) => {
       const address = `${env.site}/mini/content/content-visible-page`;
       const simulation = `&ADMCMD_simTime=${Date.UTC(2031, 5, 1) / 1000}&ADMCMD_simUser=9200`;
-      const control = shownPart(await visit(visitor, (await tokenFor(editor, address)) + simulation));
+      const control = shownPart(await visit(visitor, (await tokenFromPreviewPage(editor, address)) + simulation));
       expect(control).toContain('Element scheduled');
       expect(control).toContain('Element for a frontend group');
       const shown = await expectShownAsToVisitor(visitor, await visitWithToken(visitor, address, simulation), address);
