@@ -48,6 +48,7 @@ export const TEST_SETS = {
 
 const TOKEN = `${SYSEXT}/core/Classes/Preview/PreviewToken.php`;
 const TOKEN_SERVICE = `${SYSEXT}/core/Classes/Preview/PreviewTokenService.php`;
+const VISITOR_ACCESS = `${SYSEXT}/core/Classes/Preview/VisitorAccess.php`;
 const COOKIE_SCOPE = `${SYSEXT}/core/Classes/Http/CookieScope.php`;
 const ISSUER = `${SYSEXT}/backend/Classes/Preview/PreviewTokenIssuer.php`;
 const REQUIREMENT = `${SYSEXT}/backend/Classes/Preview/PreviewTokenRequirement.php`;
@@ -116,8 +117,20 @@ export const MUTATIONS = [
   { name: "site outside the preview", file: REQUEST_CHECK, from: "!$site instanceof Site || !$hosts->includesSite($site->getIdentifier())", to: "false", tests: "FE" },
   { name: "language without access", file: REQUEST_CHECK, from: "$language instanceof SiteLanguage && ", to: "false && ", tests: "FE" },
   { name: "page outside the mounts", file: PAGE_PERMISSIONS, from: "$GLOBALS['BE_USER']->isInWebMount($pageArguments->getPageId()) !== null", to: "true", tests: "FE" },
-  { name: "error page outside the mounts", file: PAGE_PERMISSIONS, from: "$this->context->setAspect('backend.user', new UserAspect());", to: "", tests: "FE" },
-  { name: "error page in the workspace", file: PAGE_PERMISSIONS, from: "$this->context->setAspect('workspace', new WorkspaceAspect());", to: "", tests: "FE" },
+  { name: "page without access: shown although no visitor sees it", file: PAGE_PERMISSIONS, from: "!$this->canVisitorSeePage($pageArguments->getPageId(), $request->getAttribute('language'))", to: "false", tests: "FE" },
+  { name: "page without access: shown if the visitor check fails", file: PAGE_PERMISSIONS, from: "return false;", to: "return true;", tests: "FE" },
+  { name: "page without access: language not checked", file: PAGE_PERMISSIONS, from: "$language?->getLanguageId() ?? LanguageMarker::DEFAULT_LANGUAGE", to: "LanguageMarker::DEFAULT_LANGUAGE", tests: "FE" },
+  { name: "page without access: error page is checked too", file: PAGE_PERMISSIONS, from: "$request->getAttribute('frontend.errorPage.subRequest') !== true\n            && ", to: "", tests: "FE" },
+  { name: "page without access: backend user stays in the context", file: PAGE_PERMISSIONS, from: "$this->context->setAspect('backend.user', new UserAspect());", to: "", tests: "FE" },
+  { name: "page without access: workspace stays in the context", file: PAGE_PERMISSIONS, from: "$this->context->setAspect('workspace', new WorkspaceAspect());", to: "", tests: "FE" },
+  // What a visitor sees, for the need of a token and for pages without access
+  { name: "visitor: page itself", file: VISITOR_ACCESS, from: "!$this->recordAccessVoter->accessGranted('pages', reset($rootLine), $visitorContext)", to: "false", tests: "BE FE" },
+  { name: "visitor: pages above", file: VISITOR_ACCESS, from: "!$this->recordAccessVoter->accessGrantedForPageInRootLine($page, $visitorContext)", to: "false", tests: "BE FE" },
+  { name: "visitor: backend user section", file: VISITOR_ACCESS, from: "(int)$page['doktype'] === PageRepository::DOKTYPE_BE_USER_SECTION", to: "false", tests: "BE FE" },
+  { name: "visitor: disabled language", file: VISITOR_ACCESS, from: "!$this->siteFinder->getSiteByPageId($pageId, $rootLine)->getLanguageById($languageId)->enabled()", to: "false", tests: "BE FE" },
+  { name: "visitor: hidden translation", file: VISITOR_ACCESS, from: "!GeneralUtility::makeInstance(PageRepository::class, $visitorContext)->checkIfPageIsHidden($pageId, new LanguageAspect($languageId))", to: "true", tests: "BE FE" },
+  { name: "visitor: hidden or scheduled record", file: VISITOR_ACCESS, from: "return $this->recordAccessVoter->accessGranted($table, $record, $this->createVisitorContext());", to: "return true;", tests: "BE" },
+  { name: "visitor: record for a frontend user group gets a token", file: VISITOR_ACCESS, from: "unset($record[$schema->getCapability(TcaSchemaCapability::RestrictionUserGroup)->getFieldName()]);", to: "", tests: "BE" },
   // Read-only
   { name: "DataHandler: records", file: EXT_LOCALCONF, from: "$GLOBALS['TYPO3_CONF_VARS']['SC_OPTIONS']['t3lib/class.t3lib_tcemain.php']['processDatamapClass']['typo3-frontend/preview-token-user'] = PreviewTokenUserDataHandlerGuard::class;", to: "", tests: "FE" },
   { name: "DataHandler: commands", file: EXT_LOCALCONF, from: "$GLOBALS['TYPO3_CONF_VARS']['SC_OPTIONS']['t3lib/class.t3lib_tcemain.php']['processCmdmapClass']['typo3-frontend/preview-token-user'] = PreviewTokenUserDataHandlerGuard::class;", to: "", tests: "FE" },

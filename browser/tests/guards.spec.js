@@ -5,13 +5,12 @@ import { about, checks, expect, logIn, test } from '../support/fixtures.js';
 import { NOT_AVAILABLE, OUT_OF_SCOPE, deniedMessages, expectDenied, expectDeniedBySite, expectDeniedInFrame } from '../support/denial.js';
 import * as env from '../support/env.js';
 import {
-  TOKEN_PARAMETER, askForToken, openPreviewModule, poll, readFromFrames, requestToken, sleep, tokenRoute, withTimeLimit,
+  TOKEN_PARAMETER, askForToken, openPreviewModule, poll, previewFrame, readFromFrames, requestToken, sleep, tokenRoute, withTimeLimit,
 } from '../support/preview.js';
 import { VIEW, readShownPage } from '../support/windows.js';
 
 const HIDDEN_PAGE = 9212;
 const NO_ACCESS_PAGE = 9257; // "Hidden without access for editor"
-const OUTSIDE_MOUNTS_PAGE = 9002;
 const TOKEN_ROOT = 9200; // the site on its own host, previewed with a token
 const COOKIE_ROOT = 9300; // the same pages on the host of the backend, previewed with the cookie
 const GUARDS_PAGE = 56; // below each root: tries to write as the backend user
@@ -257,7 +256,6 @@ test.describe('Answer', about('The response headers of a page shown with a valid
 test.describe('Rights of the editor', about('The backend issues tokens only for pages that the editor may see.', 'token-route'), () => {
   const refusals = {
     'page without access': { address: noAccess, pageId: NO_ACCESS_PAGE },
-    'page outside the mounts': { pageId: OUTSIDE_MOUNTS_PAGE },
     'page 0': { pageId: 0 },
     'page -1': { pageId: -1 },
   };
@@ -275,8 +273,8 @@ test.describe('Rights of the editor', about('The backend issues tokens only for 
     expectDeniedBySite(await visit(visitor, (await tokenFor(editor, noAccess)) ?? env.site), OUT_OF_SCOPE);
   });
 
-  for (const id of [NO_ACCESS_PAGE, OUTSIDE_MOUNTS_PAGE, COOKIE_ROOT + 12]) {
-    test(`token for an own page with ?id=${id}`, checks(`A token for the hidden page, its address with ?id=${id} (${{ [NO_ACCESS_PAGE]: 'page without access', [OUTSIDE_MOUNTS_PAGE]: 'page outside the mounts' }[id] ?? 'hidden page of the other host'}): if a visitor gets 200, it shows only the hidden page.`), async ({ editor, visitor }) => {
+  for (const id of [NO_ACCESS_PAGE, COOKIE_ROOT + 12]) {
+    test(`token for an own page with ?id=${id}`, checks(`A token for the hidden page, its address with ?id=${id} (${id === NO_ACCESS_PAGE ? 'page without access' : 'hidden page of the other host'}): if a visitor gets 200, it shows only the hidden page.`), async ({ editor, visitor }) => {
       const answer = await visit(visitor, (await tokenFor(editor, `${hidden}?id=${id}`)) ?? env.site);
       if (answer.status === 200) {
         expect(showsHiddenPage(answer), 'an answer 200 shows only the own page').toBe(true);
@@ -577,6 +575,130 @@ test.describe('Link of the "View" button', about('The "View" button of the previ
     expect((await openLink(editor, (query) => query.set('token', '0'))).text).not.toContain(TOKEN_PARAMETER);
   });
 });
+
+// A public page that the user may not show in the backend: either without the right to show it, or outside the web
+// mounts. Both have a draft in the workspace. The site shows such a page as to a visitor.
+const WITHOUT_RIGHT = { name: 'without the right to show it', path: '/mini/interaction/public-without-access-for-editor', heading: 'Public without access for editor' };
+const OUTSIDE_MOUNTS = { name: 'outside the web mounts', id: 9232, path: '/mini/workspace/renamed', heading: 'Renamed' };
+const MINI_WORKSPACE = 9200;
+const publicPageCases = [
+  { user: 'editor', workspace: 0, page: WITHOUT_RIGHT, denied: ['/mini/interaction/hidden-without-access-for-editor'] },
+  { user: 'workspace-editor', workspace: MINI_WORKSPACE, page: WITHOUT_RIGHT, denied: ['/mini/interaction/hidden-without-access-for-editor'] },
+  { user: 'mount-editor', workspace: 0, page: OUTSIDE_MOUNTS, denied: ['/mini/content/content-hidden-page'] },
+  // Both are public only in the workspace
+  { user: 'mount-editor', workspace: MINI_WORKSPACE, page: OUTSIDE_MOUNTS, denied: ['/mini/workspace/shown-in-workspace', '/mini/workspace/new-in-workspace'] },
+];
+
+/** The part of a page with the workspace and backend user of the context, the menus and the content. */
+const shownPart = (answer) => answer.text.match(/<div class="status">[\s\S]*<\/main>/)?.[0] ?? `nothing, answer ${answer.status}`;
+
+/** The answer to a token is 200 and shows the page exactly as to a visitor without a token. Returns the page. */
+async function expectShownAsToVisitor(visitor, answer, address) {
+  const asVisitor = await visit(visitor, address, {});
+  expect(asVisitor.status, 'the page is public').toBe(200);
+  expect(answer.status, 'answer to the token').toBe(200);
+  expect(shownPart(asVisitor), 'a visitor is in the live workspace and is no backend user').toContain('workspace=<b id="ws">0</b> · backend user=<b id="user"></b>');
+  expect(shownPart(answer), 'what the site shows').toBe(shownPart(asVisitor));
+  expect(answer.headers['cache-control']).toBe('private, no-store');
+  return shownPart(answer);
+}
+
+for (const { user, workspace, page: publicPage, denied } of publicPageCases) {
+  test.describe(`Public page ${publicPage.name}, ${workspace ? 'workspace' : 'live'}`, about(`${user} previews the hidden page${workspace ? ' in the workspace' : ''} and goes to "${publicPage.heading}", a public page ${publicPage.name}. Every visitor sees it, so the site shows it, but as to a visitor: live, without the backend user.`, 'preview-module'), () => {
+    let session;
+    test.beforeAll(async ({ browser }) => {
+      session = await logIn(browser, user, workspace);
+    });
+    test.afterAll(async () => {
+      await session?.context.close();
+    });
+
+    /** Answer of the site to a token of the user for an address of the site. */
+    async function visitWithToken(visitor, address, query = '') {
+      const withToken = await tokenFor(session, address);
+      expect(withToken, 'the backend issues a token').toContain(`${TOKEN_PARAMETER}=`);
+      return visit(visitor, withToken + query);
+    }
+
+    /** Waits until the preview frame shows this. */
+    async function expectInFrame(expected) {
+      await expect.poll(() => {
+        const read = previewFrame(session.page)?.evaluate((parameter) => ({
+          heading: document.querySelector('h1')?.innerText ?? document.body.innerText.slice(0, 80),
+          status: performance.getEntriesByType('navigation')[0]?.responseStatus,
+          workspace: document.querySelector('#ws')?.innerText,
+          user: document.querySelector('#user')?.innerText,
+          hasToken: !!new URL(location.href).searchParams.get(parameter),
+        }), TOKEN_PARAMETER);
+        return read ? withTimeLimit(read, 1500, 'no state').catch(() => null) : null;
+      }, { timeout: 12_000 }).toEqual({ status: 200, hasToken: true, ...expected });
+      // The script of the preview is a module, so it starts after the content
+      await session.page.waitForTimeout(500);
+    }
+
+    test('shown as to a visitor', checks(`A token for the page gets 200 and shows the same as without a token to a visitor: workspace 0, no backend user, the same menu and content.${workspace ? ' The draft is not shown.' : ''}`), async ({ visitor }) => {
+      const address = env.site + publicPage.path;
+      const shown = await expectShownAsToVisitor(visitor, await visitWithToken(visitor, address), address);
+      expect(shown).toContain(`<h1>${publicPage.heading}</h1>`);
+      expect(shown).toContain('Live text');
+      expect(shown).not.toContain('Workspace text');
+    });
+
+    test('a link to the page and a link back into the preview', checks('In the frame, a click in the menu of the hidden page opens the public page as to a visitor. From there, a click opens "Visible" and a script the hidden page, both again with the backend user and in the workspace of the user.'), async () => {
+      const inPreview = { workspace: String(workspace), user };
+      await openPreviewModule(session.page, HIDDEN_PAGE);
+      await expectInFrame({ heading: 'Hidden', ...inPreview });
+      await previewFrame(session.page).click(`#main-menu a[href*="${publicPage.path}"]`);
+      await expectInFrame({ heading: publicPage.heading, workspace: '0', user: '' });
+      await previewFrame(session.page).click('#main-menu a[href*="/mini/pages/visible"]');
+      await expectInFrame({ heading: 'Visible', ...inPreview });
+      await previewFrame(session.page).evaluate((address) => { location.assign(address); }, hidden);
+      await expectInFrame({ heading: 'Hidden', ...inPreview });
+    });
+
+    for (const path of denied) {
+      test(`page that a visitor does not see: ${path.split('/').pop()}`, checks(`The user has no access to this page either, and a visitor does not see it: 403 with "${OUT_OF_SCOPE}".`), async ({ visitor }) => {
+        expect((await visit(visitor, env.site + path, {})).status, 'for a visitor').toBe(404);
+        expectDeniedBySite(await visitWithToken(visitor, env.site + path), OUT_OF_SCOPE);
+      });
+    }
+
+    if (publicPage !== OUTSIDE_MOUNTS) return;
+
+    test('the page tries to write', checks(`The public page "Guards visible page" is outside the web mounts too. It tries the ${21} ways to write with the backend user of the token: each one is blocked, although the page is shown as to a visitor.`), async ({ visitor }) => {
+      const answer = await visitWithToken(visitor, `${env.site}/mini/interaction/guards-visible-page`);
+      expect(shownPart(answer)).toContain('workspace=<b id="ws">0</b> · backend user=<b id="user"></b>');
+      const results = JSON.parse(answer.text.match(/id="guards">([\s\S]*?)<\/script>/)?.[1] ?? '{}');
+      expect(Object.keys(results).sort()).toEqual([...ATTEMPTS].sort());
+      expect(Object.entries(results).filter(([, result]) => result === 'WRITTEN')).toEqual([]);
+    });
+
+    if (workspace) return;
+
+    test('simulated date and group have no effect', checks('The address of "Content visible page" has a date in 2031 and a frontend user group. editor, who has access, sees the scheduled element and the one of the group (control). mount-editor sees the page as a visitor does, without both.'), async ({ editor, visitor }) => {
+      const address = `${env.site}/mini/content/content-visible-page`;
+      const simulation = `&ADMCMD_simTime=${Date.UTC(2031, 5, 1) / 1000}&ADMCMD_simUser=9200`;
+      const control = shownPart(await visit(visitor, (await tokenFor(editor, address)) + simulation));
+      expect(control).toContain('Element scheduled');
+      expect(control).toContain('Element for a frontend group');
+      const shown = await expectShownAsToVisitor(visitor, await visitWithToken(visitor, address, simulation), address);
+      expect(shown).toContain('Element visible');
+      expect(shown).not.toContain('Element scheduled');
+      expect(shown).not.toContain('Element for a frontend group');
+    });
+
+    test('token for an own page with ?id= of the page', checks(`A token for the hidden page, its address with ?id=${OUTSIDE_MOUNTS.id}: the page router prefers the ID, so the site shows the public page as to a visitor.`), async ({ visitor }) => {
+      const answer = await visitWithToken(visitor, `${hidden}?id=${OUTSIDE_MOUNTS.id}`);
+      expect(showsHiddenPage(answer)).toBe(false);
+      expect(await expectShownAsToVisitor(visitor, answer, env.site + OUTSIDE_MOUNTS.path)).toContain(`<h1>${OUTSIDE_MOUNTS.heading}</h1>`);
+    });
+
+    test('no token for the ID of the page', checks('The AJAX route answers 403 without an address if the preview itself is of the page outside the web mounts.'), async () => {
+      const reply = await requestToken(session.page, { ...tokenRequest, pageId: OUTSIDE_MOUNTS.id });
+      expect(reply).toEqual({ status: 403, address: null });
+    });
+  });
+}
 
 test.describe('Denied in the workspace preview', about('workspace-editor opens the workspace preview (/typo3/workspace/preview-control) of a hidden page without access: the link of "View webpage" in the page module with another page ID.', 'page-module'), () => {
   test('page without access: message instead of the workspace frame, the live frame stays', checks(`403 with "${OUT_OF_SCOPE}" where the workspace frame would be. The live frame is still there.`), async ({ browser }) => {

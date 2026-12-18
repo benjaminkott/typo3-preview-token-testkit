@@ -108,6 +108,6 @@ deploy | grep -E 'Checksum|Warning'
 step "npm install"
 (cd "$KIT/browser" && npm install --no-audit --no-fund)
 
-echo "Done. Backend: $BACKEND_URL/typo3/, user admin, editor or workspace-editor, password #Password1"
+echo "Done. Backend: $BACKEND_URL/typo3/, user admin, editor, workspace-editor or mount-editor, password #Password1"
 echo "Results: $RESULTS_URL/"
 echo "Next: make test"
