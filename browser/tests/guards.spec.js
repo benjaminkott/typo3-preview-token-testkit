@@ -164,6 +164,39 @@ test.describe('Only for its address', about('A token is bound to the address it 
       expectDeniedBySite(await visit(visitor, address + query), NOT_AVAILABLE);
     });
   }
+
+  test('simulation added to a page without access', checks(`A valid token for the hidden page without access, its address with an added date in 2031 and a frontend user group: 403 with "${OUT_OF_SCOPE}".`), async ({ editor, visitor }) => {
+    const token = await tokenFromPreviewPage(editor, noAccess);
+    expect(token, 'the backend issues a token').toContain(`${TOKEN_PARAMETER}=`);
+    expectDeniedBySite(await visit(visitor, `${token}&ADMCMD_simUser=9200&ADMCMD_simTime=${Date.UTC(2031, 5, 1) / 1000}`), OUT_OF_SCOPE);
+  });
+
+  // With ?id= the site takes the language from &L=, which the token does not cover
+  const addedLanguage = [
+    { user: 'editor', id: 9261, english: 'Translated', german: 'Translated DE', why: 'has the right to German' },
+    { user: 'english-editor', id: 9261, english: 'Translated', german: null, why: 'has no right to German' },
+    { user: 'mount-editor', id: 9262, english: 'Hidden translation', german: null, why: 'has no access to the page, and a visitor does not see its translation' },
+  ];
+  for (const { user, id, english, german, why } of addedLanguage) {
+    test(`language added to the address: ${user}`, checks(`A token of ${user} for ?id=${id} shows "${english}". With an added &L=1 the site ${german ? `shows "${german}"` : `answers 403 with "${OUT_OF_SCOPE}"`}: the user ${why}.`), async ({ browser, visitor }) => {
+      const session = await logIn(browser, user);
+      try {
+        const address = `${env.site}/mini/?id=${id}`;
+        const withoutLanguage = await visit(visitor, await tokenFromPreviewPage(session, address));
+        expect(withoutLanguage.status).toBe(200);
+        expect(withoutLanguage.text).toContain(`<h1>${english}</h1>`);
+        const withLanguage = await visit(visitor, `${await tokenFromPreviewPage(session, address)}&L=1`);
+        if (german) {
+          expect(withLanguage.status).toBe(200);
+          expect(withLanguage.text).toContain(`<h1>${german}</h1>`);
+        } else {
+          expectDeniedBySite(withLanguage, OUT_OF_SCOPE);
+        }
+      } finally {
+        await session.context.close();
+      }
+    });
+  }
 });
 
 test.describe('Only in the frame of the backend', about('A token works only when the browser loads its address into a frame (request header Sec-Fetch-Dest: iframe).', 'view-button'), () => {

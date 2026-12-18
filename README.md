@@ -26,10 +26,10 @@ through Composer path repositories. Run `make setup` again after the
 checkout changed or to link another one.
 
 Backend: `https://typo3-preview-token-testkit.ddev.site/typo3/`, users
-`admin`, `editor`, `workspace-editor` and `mount-editor` (only the page
-"Pages" and the pages below it), password `#Password1`. The password is
-for a local instance only; do not build the site anywhere others can
-reach.
+`admin`, `editor`, `workspace-editor`, `mount-editor` (only the page
+"Pages" and the pages below it) and `english-editor` (no right to
+German), password `#Password1`. The password is for a local instance
+only; do not build the site anywhere others can reach.
 
 To remove everything: `ddev delete --omit-snapshot --yes`, then
 `rm -rf build`.
@@ -86,6 +86,9 @@ have the same site.
 | `browser/tests/uniform.spec.js` | five ways into the preview (Preview module, its "View" button, page module, list module, context menu) show five kinds of pages by the same means |
 | `browser/tests/backend-buttons.spec.js` | every "View" button opens a hidden page with a token |
 | `browser/tests/interaction.spec.js` | the next page in the frame: links, forms, scripts, redirects, back, reload, double clicks, felogin, indexed_search; and the message in the frame when the backend gives no token or the limit is reached |
+| `browser/tests/foreign.spec.js` | attacks of a foreign website and of a page on the token site on a logged-in editor: open or frame the preview page, ask for a token with `fetch()` or a message |
+| `browser/tests/settings.spec.js` | the hosts and the cookie are those of the variant |
+| `browser/tests/cookie-domain.spec.js` | only with a cookie for both hosts: each way shows a hidden page without a token |
 | `browser/tests/compare.spec.js` | each page looks the same with a token as with the cookie |
 
 A denial is always a 403 with one of two messages: "This preview is not
@@ -148,6 +151,35 @@ make mutation N=1 MUTATION_FILTER=redirect        # only some guards
 
 `NOT APPLIED` means the code changed and the mutation needs an update.
 
+## Variants
+
+`make test VARIANT=<name>` builds the test site with other hosts or
+settings, runs the tests and builds the default again:
+
+| Variant | What differs | Tests |
+|---|---|---|
+| `default` | all hosts are below `ddev.site`, the same site for a browser | all |
+| `cross-site` | the token site is on `site.preview-token-kit.test`, another registrable domain | all |
+| `cross-site-fe-none` | also `FE/cookieSameSite` = `none` | all |
+| `cross-site-be-lax`, `cross-site-be-none` | also `BE/cookieSameSite` = `lax` or `none` | all |
+| `cookie-name` | another `BE/cookieName` | "View" buttons and attacks |
+| `cookie-domain`, `cookie-domain-sys` | `BE/cookieDomain` or `SYS/cookieDomain` covers both hosts, so no preview needs a token | `cookie-domain.spec.js` |
+
+`settings.spec.js` runs in each variant and checks that the browser
+treats the frame as `cross-site` or `same-site` and stores the cookie as
+configured. The domain of the cross-site variants exists only inside the
+containers, not in a browser on the host. The settings are in
+`lib/variants/`.
+
+Expected to fail in all four cross-site variants: the login of felogin,
+once live and once in the workspace. The core sends the cookie with the
+nonce of the request token (`__Secure-typo3nonce_…`) always with
+`SameSite=Strict`, so Chrome does not store it in a cross-site frame and
+the site refuses the login. `FE/cookieSameSite` = `none` alone does not
+help. With the default `lax`, the session of the frontend user would be
+lost as well. The preview does not change this; it is the same for each
+cross-site frame.
+
 ## Troubleshooting
 
 - A redirect takes 10 seconds: a webhook for `typo3/redirect-was-hit`
@@ -186,4 +218,6 @@ The browser tests do not cover:
 - a page of another site of the installation that the user may not see;
 - the questions to the security voters in a workspace on a page that the
   user may preview;
-- how many requests a double click on a submit button sends.
+- how many requests a double click on a submit button sends;
+- a form that keeps its values in the session of the frontend user, on a
+  cross-site token site.

@@ -44,10 +44,12 @@ final class BuildMiniSiteCommand extends Command
     private const GROUP = 9200;
     // Same rights as GROUP, but only the page "Pages" and the pages below it in the page tree
     private const MOUNT_GROUP = 9201;
+    // Same rights as GROUP, but only for English
+    private const ENGLISH_GROUP = 9202;
     private const PASSWORD = '#Password1';
     // The workspace is stored with the user, so the tests in the workspace get an editor of their own and can run
     // at the same time as the tests in live
-    private const USERS = ['admin', 'editor', 'workspace-editor', 'mount-editor'];
+    private const USERS = ['admin', 'editor', 'workspace-editor', 'mount-editor', 'english-editor'];
     private const FRONTEND_USER = 'member';
     private const IMAGE = 'preview-mini-site.png';
 
@@ -83,7 +85,7 @@ final class BuildMiniSiteCommand extends Command
             $this->changeInWorkspace($root);
             $this->useWorkspace(0);
         }
-        $output->writeln('Users: admin, editor, workspace-editor and mount-editor, password ' . self::PASSWORD . ', workspace "Mini site" (' . self::WORKSPACE . ')');
+        $output->writeln('Users: admin, editor, workspace-editor, mount-editor and english-editor, password ' . self::PASSWORD . ', workspace "Mini site" (' . self::WORKSPACE . ')');
         $output->writeln('Checksum: ' . $this->checksum($input->getOption('checksum-data')));
         if ($this->hasWebhookForRedirects()) {
             $output->writeln('<comment>Warning: a webhook for typo3/redirect-was-hit is active. It is sent during the request, so each redirect waits for it, and the redirects of the mini site may be too slow for the probes.</comment>');
@@ -119,6 +121,7 @@ final class BuildMiniSiteCommand extends Command
         $groups = [
             self::GROUP => ['title' => 'Mini site editors', 'db_mountpoints' => self::TOKEN . ',' . self::COOKIE],
             self::MOUNT_GROUP => ['title' => 'Mini site editors of the pages', 'db_mountpoints' => (string)(self::TOKEN + self::PAGE_PAGES)],
+            self::ENGLISH_GROUP => ['title' => 'Mini site editors of the English pages', 'db_mountpoints' => self::TOKEN . ',' . self::COOKIE, 'allowed_languages' => '0'],
         ];
         foreach ($groups as $uid => $fields) {
             $this->data('be_groups', $uid, $fields + ['pid' => 0,
@@ -126,7 +129,7 @@ final class BuildMiniSiteCommand extends Command
                 'allowed_languages' => '0,1', 'explicit_allowdeny' => 'tt_content:CType:text', 'workspace_perms' => 1, 'pagetypes_select' => '1,4']);
         }
         $this->data('be_users', self::GROUP, ['pid' => 0, 'username' => self::USERS[0], 'password' => self::PASSWORD, 'disable' => 0, 'admin' => 1]);
-        foreach ([1 => self::GROUP, 2 => self::GROUP, 3 => self::MOUNT_GROUP] as $index => $group) {
+        foreach ([1 => self::GROUP, 2 => self::GROUP, 3 => self::MOUNT_GROUP, 4 => self::ENGLISH_GROUP] as $index => $group) {
             $this->data('be_users', self::GROUP + $index, ['pid' => 0, 'username' => self::USERS[$index], 'password' => self::PASSWORD, 'disable' => 0, 'admin' => 0, 'usergroup' => (string)$group, 'options' => 3, 'workspace_perms' => 1]);
         }
         $this->data('sys_workspace', self::WORKSPACE, ['pid' => 0, 'title' => 'Mini site', 'adminusers' => 'be_users_' . self::GROUP, 'members' => 'be_groups_' . self::GROUP . ',be_groups_' . self::MOUNT_GROUP]);
@@ -369,8 +372,8 @@ final class BuildMiniSiteCommand extends Command
             foreach (['fe_groups', 'sys_workspace'] as $table) {
                 $connection->executeStatement('DELETE FROM ' . $table . ' WHERE uid = ' . $root);
             }
-            $connection->executeStatement('DELETE FROM be_groups WHERE uid IN (' . self::GROUP . ', ' . self::MOUNT_GROUP . ')');
-            $connection->executeStatement('DELETE FROM be_users WHERE uid BETWEEN ' . $root . ' AND ' . ($root + 3));
+            $connection->executeStatement('DELETE FROM be_groups WHERE uid IN (' . implode(', ', [self::GROUP, self::MOUNT_GROUP, self::ENGLISH_GROUP]) . ')');
+            $connection->executeStatement('DELETE FROM be_users WHERE uid BETWEEN ' . $root . ' AND ' . ($root + 4));
         }
     }
 

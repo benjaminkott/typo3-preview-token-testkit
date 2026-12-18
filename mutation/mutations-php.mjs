@@ -182,6 +182,8 @@ export const MUTATIONS = [
   { name: "ajax: simulation chosen by the page", file: TOKEN_CONTROLLER, from: "is_string($query[$name] ?? null) ? $query[$name] : null);", to: "is_string($query[$name] ?? null) ? $query[$name] : \\TYPO3\\CMS\\Core\\Utility\\GeneralUtility::explodeUrl2Array($address->getQuery())[$name] ?? null);", tests: "BE" },
   { name: "page: foreign host", file: PAGE_CONTROLLER, from: "!$hosts->allowsUri(UriResolver::resolve($request->getUri(), $frontendUri))", to: "false", tests: "BE" },
   { name: "requirement: foreign host goes to the preview page", file: REQUIREMENT, from: "!$this->getHostsOfAllSites($request->getUri())->allowsUri(UriResolver::resolve($request->getUri(), $uri))", to: "false", tests: "BE" },
+  { name: "requirement: path of the cookie counts as a path without it", file: REQUIREMENT, from: "$cookieScope->matches($uri)", to: "$cookieScope->matches($uri->withPath($cookieScope->path))", tests: "BE" },
+  { name: "ajax: path of the cookie hides the host of the backend", file: TOKEN_CONTROLLER, from: "$address->withPath($cookieScope->path)", to: "$address", tests: "BE" },
   { name: "page: Cache-Control", file: PAGE_CONTROLLER, from: "->withHeader('Cache-Control', 'private, no-store')", to: "", tests: "BE" },
   { name: "page: frame without sandbox", file: PAGE_TEMPLATE, from: / sandbox="[^"]*"/, to: "", tests: "BE" },
   { name: "page: frame may navigate the window", file: PAGE_TEMPLATE, from: "allow-scripts\"", to: "allow-scripts allow-top-navigation\"", tests: "BE" },
