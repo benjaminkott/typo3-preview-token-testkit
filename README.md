@@ -182,4 +182,7 @@ The browser tests do not cover:
   cannot open the module;
 - `PreviewFrame.reload()`, which the workspace preview calls after
   workspace actions;
-- the end of the limit of 20 tokens after a minute.
+- the end of the limit of 20 tokens after a minute;
+- the preview while the database has no table for the tokens, and an
+  address on a foreign host that an event listener sets. Functional tests
+  of the core cover both.

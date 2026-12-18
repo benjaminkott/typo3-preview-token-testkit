@@ -53,7 +53,7 @@ async function tokenFor(editor, address = hidden) {
 // The link of the "View" button of the preview module for the hidden page, by browser context of the editor
 const previewPageLinks = new WeakMap();
 
-/** The link of the "View" button of the preview module for the hidden page: /typo3/preview?url=…&page=…&hmac=… */
+/** The link of the "View" button of the preview module for the hidden page: /typo3/preview?url=…&page=… */
 async function previewPageLink(editor) {
   if (!previewPageLinks.has(editor.context)) {
     await openPreviewModule(editor.page, HIDDEN_PAGE);
@@ -469,7 +469,7 @@ test.describe('Messages between the windows', about('The preview page asks the b
   });
 });
 
-test.describe('Link of the "View" button', about('The "View" button of the preview module links to /typo3/preview?url=…&page=…&hmac=…, a backend page that shows the page with a token.', 'view-button'), () => {
+test.describe('Link of the "View" button', about('The "View" button of the preview module links to /typo3/preview?url=…&page=…, a backend page that shows the page with a token.', 'view-button'), () => {
   // The address of the button in the preview module, or null
   let viewLink;
   test.beforeAll(async ({ editor }) => {
@@ -500,8 +500,9 @@ test.describe('Link of the "View" button', about('The "View" button of the previ
     return { status: response.status(), text: await response.text(), headers: response.headers() };
   }
 
-  test('link leads to the preview page', checks('The link of the button goes to /typo3/preview.'), () => {
+  test('link leads to the preview page', checks('The link of the button goes to /typo3/preview. It has the address, the page and the route token of the backend, and no signature.'), () => {
     expect(viewLink?.pathname).toContain('/typo3/preview');
+    expect([...viewLink.searchParams.keys()].sort()).toEqual(['page', 'token', 'url']);
   });
 
   test('unchanged link (control)', checks('The unchanged link answers 200 with a frame whose address has a token and referrerpolicy="no-referrer".'), async ({ editor }) => {
@@ -532,7 +533,8 @@ test.describe('Link of the "View" button', about('The "View" button of the previ
     ['with page 0', (query) => query.set('page', '0'), OUT_OF_SCOPE],
     ['with a page that is no number', (query) => query.set('page', 'x'), OUT_OF_SCOPE],
     ['changed to a foreign website', foreign, OUT_OF_SCOPE],
-    ['to a foreign website without signature', (query) => { foreign(query); query.delete('hmac'); }, OUT_OF_SCOPE],
+    // Links of an older version had a signature, which must not open a foreign website
+    ['to a foreign website with a signature', (query) => { foreign(query); query.set('hmac', 'a'.repeat(40)); }, OUT_OF_SCOPE],
   ];
   for (const [name, change, message] of deniedLinks) {
     test(`link ${name}`, checks(`The link ${name}: 403 with the title "Preview" and "${message}", no frame, no redirect.`), async ({ editor }) => {
@@ -564,15 +566,12 @@ test.describe('Link of the "View" button', about('The "View" button of the previ
     });
   });
 
-  // The address of the window follows the page in the frame, and the browser cannot sign it
-  for (const [name, sign] of [['with a wrong signature', (query) => query.set('hmac', 'x')], ['without a signature', (query) => query.delete('hmac')]]) {
-    test(`link to another page of the own site ${name}`, checks(`The link gets the address of the page "Content hidden page" ${name}: an address of an own site needs none, so the page shows with a token.`), async ({ editor }) => {
-      await openLinkInTab(editor, (query) => { query.set('url', `${env.site}/mini/content/content-hidden-page`); sign(query); }, async (tab) => {
-        const shown = await readShownPage(tab);
-        expect(shown?.page).toMatchObject({ heading: 'Content hidden page', authenticatedBy: 'token' });
-      });
+  test('link to another page of the own site', checks('The link gets the address of the hidden page "Content hidden page" of the own site: the page shows with a token.'), async ({ editor }) => {
+    await openLinkInTab(editor, (query) => query.set('url', `${env.site}/mini/content/content-hidden-page`), async (tab) => {
+      const shown = await readShownPage(tab);
+      expect(shown?.page).toMatchObject({ heading: 'Content hidden page', authenticatedBy: 'token' });
     });
-  }
+  });
 
   test('link with a wrong route token', checks('The link with a wrong route token gives no token.'), async ({ editor }) => {
     expect((await openLink(editor, (query) => query.set('token', '0'))).text).not.toContain(TOKEN_PARAMETER);

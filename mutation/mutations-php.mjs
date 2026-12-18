@@ -50,6 +50,7 @@ const TOKEN = `${SYSEXT}/core/Classes/Preview/PreviewToken.php`;
 const TOKEN_SERVICE = `${SYSEXT}/core/Classes/Preview/PreviewTokenService.php`;
 const COOKIE_SCOPE = `${SYSEXT}/core/Classes/Http/CookieScope.php`;
 const ISSUER = `${SYSEXT}/backend/Classes/Preview/PreviewTokenIssuer.php`;
+const REQUIREMENT = `${SYSEXT}/backend/Classes/Preview/PreviewTokenRequirement.php`;
 const TOKEN_CONTROLLER = `${SYSEXT}/backend/Classes/Controller/PreviewTokenController.php`;
 const PAGE_CONTROLLER = `${SYSEXT}/backend/Classes/Controller/PreviewPageController.php`;
 const VIEW_MODULE = `${SYSEXT}/viewpage/Classes/Controller/ViewModuleController.php`;
@@ -166,7 +167,8 @@ export const MUTATIONS = [
   { name: "ajax: page on a foreign origin", file: TOKEN_CONTROLLER, from: "!$this->hostsResolver->resolve($backendUser, $request->getUri())->allowsUri($origin->withPath('/'))", to: "false", tests: "BE" },
   { name: "ajax: address on the backend host", file: TOKEN_CONTROLLER, from: "if ($this->isOnHostOfBackend($request, $address))", to: "if (false)", tests: "BE" },
   { name: "ajax: simulation chosen by the page", file: TOKEN_CONTROLLER, from: "is_string($query[$name] ?? null) ? $query[$name] : null);", to: "is_string($query[$name] ?? null) ? $query[$name] : \\TYPO3\\CMS\\Core\\Utility\\GeneralUtility::explodeUrl2Array($address->getQuery())[$name] ?? null);", tests: "BE" },
-  { name: "page: open redirect", file: PAGE_CONTROLLER, from: "!is_string($hmac) || !$this->hashService->validateHmac($url, 'backend-preview-url', $hmac)", to: "false", tests: "BE" },
+  { name: "page: foreign host", file: PAGE_CONTROLLER, from: "!$hosts->allowsUri(UriResolver::resolve($request->getUri(), $frontendUri))", to: "false", tests: "BE" },
+  { name: "requirement: foreign host goes to the preview page", file: REQUIREMENT, from: "!$this->getHostsOfAllSites($request->getUri())->allowsUri(UriResolver::resolve($request->getUri(), $uri))", to: "false", tests: "BE" },
   { name: "page: Cache-Control", file: PAGE_CONTROLLER, from: "->withHeader('Cache-Control', 'private, no-store')", to: "", tests: "BE" },
   { name: "page: frame without sandbox", file: PAGE_TEMPLATE, from: / sandbox="[^"]*"/, to: "", tests: "BE" },
   { name: "page: frame may navigate the window", file: PAGE_TEMPLATE, from: "allow-scripts\"", to: "allow-scripts allow-top-navigation\"", tests: "BE" },

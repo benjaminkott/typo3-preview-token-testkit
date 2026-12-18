@@ -8,7 +8,7 @@ export const WAYS = {
   },
   'view-button': {
     title: '"View" button of the preview module',
-    entry: '/typo3/preview?url=…&page=…&hmac=…',
+    entry: '/typo3/preview?url=…&page=…',
     how: 'A backend page in a new window that shows the page in a frame with a token.',
   },
   'page-module': {
