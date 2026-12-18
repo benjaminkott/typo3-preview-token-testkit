@@ -56,6 +56,26 @@ export function requestToken(backendPage, fields) {
   }, fields);
 }
 
+/**
+ * Sends a token request from the page in the frame to the backend window, as the navigation script does.
+ * Returns "TOKEN <address>", "no token" or, after 3 seconds, "no answer".
+ */
+export function askForToken(frame, address) {
+  return frame.evaluate(([wanted, parameter]) => new Promise((resolve) => {
+    const id = 70000 + Math.floor(Math.random() * 1e6);
+    const listener = (event) => {
+      if (event.data?.id !== id) return;
+      removeEventListener('message', listener);
+      // A denied request can get the address with an empty token
+      const token = event.data.address && new URL(event.data.address).searchParams.get(parameter);
+      resolve(token ? `TOKEN ${event.data.address}` : 'no token');
+    };
+    addEventListener('message', listener);
+    window.parent.postMessage({ type: 'typo3:preview:token-request', id, address: wanted }, '*');
+    setTimeout(() => resolve('no answer'), 3000);
+  }), [address, TOKEN_PARAMETER]);
+}
+
 /** Absolute address of the AJAX route that issues the tokens. */
 export async function tokenRoute(backendPage) {
   const path = await backendPage.evaluate(() => TYPO3.settings.ajaxUrls.preview_token);

@@ -81,11 +81,15 @@ have the same site.
 
 | File | What it checks |
 |---|---|
-| `browser/tests/guards.spec.js` | attacks on the token: used twice, wrong values, other addresses and pages, outside the frame, forged requests, foreign websites, messages between windows, the end of the session; and that a token can only read |
+| `browser/tests/guards.spec.js` | attacks on the token: used twice, wrong values, other addresses and pages, outside the frame, forged requests, foreign websites, messages between windows, the end of the session; the message of each denial; and that a token can only read |
 | `browser/tests/uniform.spec.js` | five ways into the preview (Preview module, its "View" button, page module, list module, context menu) show five kinds of pages by the same means |
 | `browser/tests/backend-buttons.spec.js` | every "View" button opens a hidden page with a token |
-| `browser/tests/interaction.spec.js` | the next page in the frame: links, forms, scripts, redirects, back, reload, felogin, indexed_search |
+| `browser/tests/interaction.spec.js` | the next page in the frame: links, forms, scripts, redirects, back, reload, double clicks, felogin, indexed_search; and the message in the frame when the backend gives no token or the limit is reached |
 | `browser/tests/compare.spec.js` | each page looks the same with a token as with the cookie |
+
+A denial is always a 403 with one of two messages: "This preview is not
+available." or "This page is not part of the preview." The tests check
+them with `browser/support/denial.js`.
 
 They run in three Playwright projects: `guards` (editor and admin,
 live), `admin-live` and `editor-workspace` (workspace 9200). Each test

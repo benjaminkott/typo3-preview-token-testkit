@@ -2,8 +2,9 @@
 // The user and the workspace come from the project in playwright.config.js.
 // A failing test lists the last requests of the page.
 import { about, checks, expect, test } from '../support/fixtures.js';
+import { NOT_AVAILABLE, expectDeniedInFrame } from '../support/denial.js';
 import { password, site } from '../support/env.js';
-import { hideToken, openPreviewModule, previewFrame, TOKEN_PARAMETER, withTimeLimit } from '../support/preview.js';
+import { askForToken, hideToken, openPreviewModule, previewFrame, TOKEN_PARAMETER, withTimeLimit } from '../support/preview.js';
 
 const NAVIGATION_PAGE = 9252;
 const NAVIGATION = 'Navigation hidden page';
@@ -118,6 +119,13 @@ test.describe('Navigation', about('Every way from the hidden navigation page (52
     });
   }
 
+  test('double click on #link', checks('A double click on a link leads to the page "Hidden", shown with a token, and the frame stays on it.'), async () => {
+    await previewFrame(page).dblclick('#link');
+    await expectShownWithToken('Hidden');
+    await page.waitForTimeout(1500);
+    await expectShownWithToken('Hidden');
+  });
+
   test('#redirect-visible', checks('A redirect record with t3://page leads to the page "Visible", shown with a token.'), async () => {
     await click('#redirect-visible');
     await expectShownWithToken('Visible');
@@ -226,6 +234,18 @@ test.describe('Forms', about('The forms of the hidden forms page (54), sent insi
     });
   }
 
+  test('double click on the submit button of form #post', checks('A double click on the submit button of the POST form ends on its answer, shown with a token, and the frame stays on it.'), async () => {
+    const element = previewFrame(page).locator('#post');
+    await element.locator('input[type=text]').fill(NAME);
+    await element.locator('input[type=submit]').dblclick();
+    const answered = (state) => shownWithToken(FORMS)(state) && state.results.startsWith(`POST: name=[${NAME}]`);
+    for (const moment of ['after the double click', '1.5 seconds later']) {
+      const state = await waitForState(answered);
+      expect(state && answered(state), `${moment}: ${describe(state)}`).toBe(true);
+      await page.waitForTimeout(1500);
+    }
+  });
+
   test('form #post-blank: a new tab is no preview', checks('A POST form with target _blank opens a tab; neither the address nor the sent values carry a token, and the tab is no preview.'), async ({ backendUser }) => {
     const documents = recordDocuments(backendUser.context);
     const [tab] = await Promise.all([
@@ -285,6 +305,110 @@ test.describe('Forms', about('The forms of the hidden forms page (54), sent insi
     await page.waitForTimeout(800);
     await expect(form().locator('input[name$="[name]"]')).toBeVisible();
     await expectShownWithToken(FORMS);
+  });
+});
+
+test.describe('No token', about('The backend gives the frame of the preview module no token for the next page. The frame opens the address with an empty token, and the site answers 403 with a message. Neither the live page nor "Page not found" shows.', 'preview-module'), () => {
+  const TOKEN_ROUTE = /preview\/token/;
+  const LIMIT = 20; // tokens per minute and preview window
+  const HIDDEN_PATH = '/mini/pages/hidden';
+  const NAVIGATION_PATH = '/mini/interaction/navigation-hidden-page';
+  const FORMS_PATH = '/mini/interaction/forms-hidden-page';
+
+  /** The token route answers as given from now on, until the end of the test. */
+  const answerTokenRoute = (answer) => page.route(TOKEN_ROUTE, answer);
+  const refuse = (route) => route.fulfill({ status: 403, json: { address: null } });
+  test.afterEach(() => page.unroute(TOKEN_ROUTE));
+
+  const submit = async (id) => {
+    const form = previewFrame(page).locator(`#${id}`);
+    await form.locator('input[type=text]').fill(NAME);
+    await form.locator('input[type=submit]').click();
+  };
+  // What leaves the page, the page it starts on and the path it leads to. location.reload() sends the used token
+  // again, so it is tested like history.back() below.
+  const ways = [
+    ['a link', () => click('#link'), NAVIGATION_PAGE, NAVIGATION, HIDDEN_PATH],
+    ['a link to a visible page', () => click('#other-navigation'), NAVIGATION_PAGE, NAVIGATION, '/mini/interaction/navigation-visible-page'],
+    ['location.assign()', () => click('#script'), NAVIGATION_PAGE, NAVIGATION, HIDDEN_PATH],
+    ['location.replace()', () => click('#script-replace'), NAVIGATION_PAGE, NAVIGATION, HIDDEN_PATH],
+    ['form.submit()', () => click('#script-form'), NAVIGATION_PAGE, NAVIGATION, HIDDEN_PATH],
+    ['a GET form', () => submit('get'), FORMS_PAGE, FORMS, FORMS_PATH],
+    ['a POST form', () => submit('post'), FORMS_PAGE, FORMS, FORMS_PATH],
+  ];
+  for (const [name, leave, pageId, heading, path] of ways) {
+    test(`the backend refuses the token: ${name}`, checks(`The token route answers 403, then ${name} leaves the page: the frame shows "${NOT_AVAILABLE}" with 403. The denial page asks for a token once more, not again and again.`), async () => {
+      await openModule(pageId, heading);
+      let requests = 0;
+      await answerTokenRoute((route) => {
+        requests++;
+        return refuse(route);
+      });
+      await leave();
+      await expectDeniedInFrame(page, NOT_AVAILABLE, path, true);
+      expect(requests, 'requests to the token route').toBe(2);
+    });
+  }
+
+  const failures = {
+    'answers 500': (route) => route.fulfill({ status: 500, body: 'error' }),
+    'cannot be reached': (route) => route.abort(),
+  };
+  for (const [name, answer] of Object.entries(failures)) {
+    test(`the token route ${name}: a link`, checks(`The token route ${name}, then a click on a link: the frame shows "${NOT_AVAILABLE}" with 403.`), async () => {
+      await openModule(NAVIGATION_PAGE, NAVIGATION);
+      await answerTokenRoute(answer);
+      await click('#link');
+      await expectDeniedInFrame(page, NOT_AVAILABLE, HIDDEN_PATH, true);
+    });
+  }
+
+  // The address in the frame and in the history has a used token, so the site denies it before the frame asks for a
+  // new one
+  test('the backend refuses the token: location.reload()', checks(`The token route answers 403, then the page reloads itself: the frame shows "${NOT_AVAILABLE}" with 403.`), async () => {
+    await openModule(NAVIGATION_PAGE, NAVIGATION);
+    await answerTokenRoute(refuse);
+    await click('#reload');
+    await expectDeniedInFrame(page, NOT_AVAILABLE, NAVIGATION_PATH);
+  });
+
+  test('the backend refuses the token: back', checks(`A link to the page "Hidden", then the token route answers 403 and history.back() goes back: the frame shows "${NOT_AVAILABLE}" with 403.`), async () => {
+    await openModule(NAVIGATION_PAGE, NAVIGATION);
+    await click('#link');
+    await expectShownWithToken('Hidden');
+    await answerTokenRoute(refuse);
+    await previewFrame(page).evaluate(() => history.back());
+    await expectDeniedInFrame(page, NOT_AVAILABLE, NAVIGATION_PATH);
+  });
+
+  /** Opens the preview module, uses all tokens of a minute and counts the requests that reach the token route. */
+  async function useAllTokens() {
+    await openModule(NAVIGATION_PAGE, NAVIGATION);
+    const counter = { requests: 0 };
+    await answerTokenRoute((route) => {
+      counter.requests++;
+      return route.continue();
+    });
+    const frame = previewFrame(page);
+    for (let number = 1; number <= LIMIT; number++) {
+      expect(await askForToken(frame, frame.url().split('?')[0]), `request ${number}`).toMatch(/^TOKEN/);
+    }
+    return counter;
+  }
+
+  test(`limit: the link after ${LIMIT} tokens`, checks(`The page in the frame gets ${LIMIT} tokens, then a link is clicked: the frame shows "${NOT_AVAILABLE}" with 403. The denial page gets no token either: the backend window sends exactly ${LIMIT} requests.`), async () => {
+    const counter = await useAllTokens();
+    await click('#link');
+    await expectDeniedInFrame(page, NOT_AVAILABLE, HIDDEN_PATH, true);
+    expect(counter.requests, 'requests to the token route').toBe(LIMIT);
+  });
+
+  // The address in the frame has a used token, so the reload shows the denial page, which asks for a new token
+  test(`limit: a reload after ${LIMIT} tokens`, checks(`The page in the frame gets ${LIMIT} tokens, then it is reloaded: the retry of the denial page counts too, so the frame shows "${NOT_AVAILABLE}" with 403.`), async () => {
+    const counter = await useAllTokens();
+    await click('#reload');
+    await expectDeniedInFrame(page, NOT_AVAILABLE, NAVIGATION_PATH);
+    expect(counter.requests, 'requests to the token route').toBe(LIMIT);
   });
 });
 
