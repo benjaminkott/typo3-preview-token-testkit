@@ -87,6 +87,25 @@ export function openPreviewModule(backendPage, pageId, language = 0) {
   return backendPage.goto(`${env.backend}/typo3/module/page-preview?languages[0]=${language}&id=${pageId}`);
 }
 
+// The links of previewPageLink(), by browser context of the user and page
+const previewPageLinks = new WeakMap();
+
+/**
+ * The link of the "View" button of the preview module for a hidden page: /typo3/preview?url=…&page=… with the route
+ * token of the user { context, page }, or null if there is no such button.
+ */
+export async function previewPageLink(user, pageId) {
+  if (!previewPageLinks.has(user.context)) previewPageLinks.set(user.context, new Map());
+  const links = previewPageLinks.get(user.context);
+  if (!links.has(pageId)) {
+    await openPreviewModule(user.page, pageId);
+    const view = user.page.frameLocator('#typo3-contentIframe').locator('.module-docheader [href*="/typo3/preview"]').first();
+    const href = await view.getAttribute('href', { timeout: 15_000 }).catch(() => null);
+    links.set(pageId, href && new URL(href, env.backend).href);
+  }
+  return links.get(pageId);
+}
+
 /**
  * The frame of the preview module that shows the site. In a workspace the module has a second frame
  * with the live page, which gets no token; it is left out.

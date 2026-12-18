@@ -6,7 +6,15 @@ import { runLabel } from './support/run-label.js';
 const reportDir = process.env.REPORT_DIR;
 // Names the run in the reports, e.g. "chain cac57fd · guards"
 const label = runLabel();
-const browserTests = /(backend-buttons|uniform|interaction|compare)\.spec\.js/;
+// Files for the project guards and for the two others. With the cookie on both hosts there is no token, so the tests
+// of the token do not fit; another cookie name only gets a short run.
+const variant = process.env.VARIANT || 'default';
+const ALL = [/(guards|foreign|settings)\.spec\.js/, /(backend-buttons|uniform|interaction|compare)\.spec\.js/];
+const [guardTests, browserTests] = {
+  'cookie-domain': [/settings\.spec\.js/, /cookie-domain\.spec\.js/],
+  'cookie-domain-sys': [/settings\.spec\.js/, /cookie-domain\.spec\.js/],
+  'cookie-name': [/(foreign|settings)\.spec\.js/, /(backend-buttons|uniform)\.spec\.js/],
+}[variant] ?? ALL;
 
 export default defineConfig({
   testDir: 'tests',
@@ -38,7 +46,7 @@ export default defineConfig({
   // so they run in any order and alone, e.g. --project "*editor-workspace".
   projects: [
     // editor, and admin for "Read-only", in the live workspace
-    { name: `${label} · guards`, testMatch: 'guards.spec.js' },
+    { name: `${label} · guards`, testMatch: guardTests },
     { name: `${label} · admin-live`, testMatch: browserTests, use: { miniUser: 'admin', miniWorkspace: 0 } },
     { name: `${label} · editor-workspace`, testMatch: browserTests, use: { miniUser: 'workspace-editor', miniWorkspace: 9200 } },
   ],

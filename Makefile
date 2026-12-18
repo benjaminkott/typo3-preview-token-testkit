@@ -4,6 +4,8 @@
 #   CORE      core checkout for make setup; for make test and make playwright: link it first
 #   CORES     core checkouts for make versions, the first one is linked at the end
 #   RERUN     checkouts of CORES that make versions runs again although results/ has a run of them, or "all"
+#   VARIANT   hosts and settings: cross-site, cross-site-fe-none, cross-site-be-lax, cross-site-be-none, cookie-name,
+#             cookie-domain or cookie-domain-sys; see README, "Variants"
 #   GREP      only tests whose title matches
 #   PROJECT   only one project: guards, admin-live or editor-workspace
 #   ARGS      more options for "playwright test", e.g. ARGS=--headed
@@ -17,6 +19,7 @@
 #   CLEAN     "no" keeps all old runs
 
 SHELL := /bin/bash
+export VARIANT
 .DEFAULT_GOAL := help
 .PHONY: help setup deploy test playwright versions compare report show clean mutation
 
@@ -30,7 +33,7 @@ PLAYWRIGHT_ARGS = $(if $(HEADED),--headed) $(if $(GREP),--grep "$(GREP)") $(if $
 help: ## List the targets
 	@sed -n 's/^\([a-z-]*\):.*## \(.*\)/  make \1\t\2/p' $(MAKEFILE_LIST) | expand -t 22
 	@echo
-	@sed -n '3,17p' $(MAKEFILE_LIST) | sed 's/^# \{0,1\}/  /'
+	@sed -n '3,19p' $(MAKEFILE_LIST) | sed 's/^# \{0,1\}/  /'
 
 setup: ## Link the core checkout CORE and build the test instance
 	@lib/setup.sh "$(CORE)"

@@ -5,7 +5,7 @@ import { about, checks, expect, logIn, test } from '../support/fixtures.js';
 import { NOT_AVAILABLE, OUT_OF_SCOPE, deniedMessages, expectDenied, expectDeniedBySite, expectDeniedInFrame } from '../support/denial.js';
 import * as env from '../support/env.js';
 import {
-  TOKEN_PARAMETER, askForToken, openPreviewModule, poll, previewFrame, readFromFrames, requestToken, sleep, tokenRoute, withTimeLimit,
+  TOKEN_PARAMETER, askForToken, openPreviewModule, poll, previewFrame, previewPageLink, readFromFrames, requestToken, sleep, tokenRoute, withTimeLimit,
 } from '../support/preview.js';
 import { VIEW, readShownPage } from '../support/windows.js';
 
@@ -49,27 +49,13 @@ async function tokenFor(editor, address = hidden) {
   return (await requestToken(editor.page, { ...tokenRequest, address })).address;
 }
 
-// The link of the "View" button of the preview module for the hidden page, by browser context of the editor
-const previewPageLinks = new WeakMap();
-
-/** The link of the "View" button of the preview module for the hidden page: /typo3/preview?url=…&page=… */
-async function previewPageLink(editor) {
-  if (!previewPageLinks.has(editor.context)) {
-    await openPreviewModule(editor.page, HIDDEN_PAGE);
-    const view = editor.page.frameLocator('#typo3-contentIframe').locator('.module-docheader [href*="/typo3/preview"]').first();
-    const href = await view.getAttribute('href', { timeout: 15_000 }).catch(() => null);
-    previewPageLinks.set(editor.context, href && new URL(href, env.backend).href);
-  }
-  return previewPageLinks.get(editor.context);
-}
-
 /**
  * Address with a new token, by default for the hidden page, or null: the editor opens the link of the "View" button
  * of the preview module, with `address` in it, and the address of the frame on that backend page has the token.
  * Nothing loads the frame, so the token is unused.
  */
 async function tokenFromPreviewPage(editor, address = hidden) {
-  const link = await previewPageLink(editor);
+  const link = await previewPageLink(editor, HIDDEN_PAGE);
   if (!link) return null;
   const url = new URL(link);
   url.searchParams.set('url', address);
@@ -914,7 +900,7 @@ test.describe('End of the session', about('A token ends after 60 seconds and at 
     const session = await logIn(browser, 'editor');
     try {
       const token = await validToken(session);
-      const link = await previewPageLink(session);
+      const link = await previewPageLink(session, HIDDEN_PAGE);
       const route = await tokenRoute(session.page);
       await session.page.goto(await logoutLink(session.page));
       await session.page.waitForTimeout(1500);

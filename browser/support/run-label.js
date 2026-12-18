@@ -1,5 +1,5 @@
 // Names a test run by the state of the linked core, with core.lock: "chain cac57fd", "chain up to 98325 a76bad0",
-// "base 271138e" or "core <commit>". RUN_LABEL sets another name. Run alone, it prints the label.
+// "base 271138e" or "core <commit>", and the variant if it is not the default. RUN_LABEL sets another name. Run alone, it prints the label.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -9,6 +9,11 @@ const kit = join(dirname(fileURLToPath(import.meta.url)), '../..');
 
 export function runLabel() {
   if (process.env.RUN_LABEL) return process.env.RUN_LABEL;
+  const variant = process.env.VARIANT || 'default';
+  return coreLabel() + (variant === 'default' ? '' : ` ${variant}`);
+}
+
+function coreLabel() {
   let head;
   try {
     head = execFileSync('git', ['-C', join(kit, 'core'), 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();

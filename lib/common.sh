@@ -7,6 +7,16 @@ KIT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 PROJECT=$(sed -n 's/^name: *//p' "$KIT/.ddev/config.yaml")
 export BACKEND_HOST=$PROJECT.ddev.site
 export TOKEN_HOST=site-b.$PROJECT.ddev.site
+# The token site on another registrable domain (.ddev/docker-compose.hosts.yaml), only inside the containers
+FOREIGN_HOST=site.preview-token-kit.test
+# A variant changes the host of the token site or the settings in lib/variants/<variant>.php. deploy() applies it,
+# and after make test the default is built again.
+export VARIANT=${VARIANT:-default}
+case "$VARIANT" in
+  default | cookie-name | cookie-domain | cookie-domain-sys) ;;
+  cross-site | cross-site-fe-none | cross-site-be-lax | cross-site-be-none) TOKEN_HOST=$FOREIGN_HOST ;;
+  *) echo "Unknown VARIANT $VARIANT, see make help" >&2; exit 2 ;;
+esac
 export BACKEND_URL=https://$BACKEND_HOST
 export TOKEN_SITE_URL=https://$TOKEN_HOST
 # results/ in the browser (.ddev/apache/results.conf)
@@ -21,7 +31,7 @@ step() {
 # Node.js, npm and npx run in the web container of DDEV, in its Node.js version (.ddev/config.yaml), not in
 # one installed on the host. make setup mounts this folder there at the same path as on the host, so paths and
 # the current folder stay the same. Only the variables below go into the container.
-NODE_VARIABLES=(BACKEND_URL TOKEN_SITE_URL MINI_PASSWORD RUN_LABEL REPORT_DIR WORKERS SLOWMO npm_config_loglevel
+NODE_VARIABLES=(VARIANT BACKEND_URL TOKEN_SITE_URL MINI_PASSWORD RUN_LABEL REPORT_DIR WORKERS SLOWMO npm_config_loglevel
   PLAYWRIGHT_HTML_OUTPUT_DIR PLAYWRIGHT_HTML_OPEN)
 in_ddev() {
   local variables=() name
@@ -38,7 +48,7 @@ npx() { in_ddev npx "$@"; }
 # Playwright version and the test extension, which builds the mini site. Not over the reporter, the run label or
 # the ways, which only name things. run.json keeps it, so a run fits a core only with the same tests.
 TEST_FILES=(browser/tests browser/support/{fixtures,preview,windows,denial,env}.js
-  browser/package-lock.json extension)
+  browser/package-lock.json extension lib/variants)
 tests_hash() {
   (cd "$KIT" && find "${TEST_FILES[@]}" -type f -not -path '*/node_modules/*' -print0 | sort -z | xargs -0 sha256sum \
     | sha256sum | cut -c1-12)
@@ -81,13 +91,36 @@ typo3() {
 
 # Builds the mini site again, always in the same state. Arguments go to preview:minisite.
 deploy() {
-  write_site mini-token 9200 "$TOKEN_HOST" &&
+  write_settings &&
+    write_site mini-token 9200 "$TOKEN_HOST" &&
     write_site mini-cookie 9300 "$BACKEND_HOST" &&
     typo3 cache:flush &&
     typo3 extension:setup -q &&
     typo3 preview:minisite "$@" &&
     typo3 cache:flush &&
     wait_until_ready
+}
+
+# The settings of the test instance, with those of the variant
+write_settings() {
+  local system=$KIT/build/config/system settings=$KIT/lib/variants/$VARIANT.php hosts
+  hosts=$(echo "$BACKEND_HOST|site-b.$PROJECT.ddev.site|$FOREIGN_HOST" | sed 's/[.]/\\./g')
+  cat > "$system/additional.php" <<PHP
+<?php
+
+// Written by the test kit (lib/common.sh)
+
+declare(strict_types=1);
+
+\$GLOBALS['TYPO3_CONF_VARS']['SYS']['trustedHostsPattern'] = '$hosts';
+\$GLOBALS['TYPO3_CONF_VARS']['SYS']['displayErrors'] = 1;
+\$GLOBALS['TYPO3_CONF_VARS']['SYS']['devIPmask'] = '*';
+PHP
+  if [ -f "$settings" ]; then
+    sed "s/@BACKEND_HOST@/$BACKEND_HOST/" "$settings" | tail -n +2 >> "$system/additional.php"
+    # declare() may only be the first statement of a file
+    sed -i '0,/^declare/!{/^declare/d}' "$system/additional.php"
+  fi
 }
 
 # Before the tests: the instance has to answer as expected, which also builds the caches again. Once, right
@@ -97,9 +130,9 @@ deploy() {
 wait_until_ready() {
   local end=$((SECONDS + 90)) login visible hidden
   while :; do
-    login=$(curl -sk --max-time 60 "$BACKEND_URL/typo3/" | grep -c t3-login-submit)
-    visible=$(curl -sk --max-time 60 "$TOKEN_SITE_URL/mini/pages/visible" | grep -c "Text of Visible")
-    hidden=$(curl -sk --max-time 60 -o /dev/null -w "%{http_code}" "$TOKEN_SITE_URL/mini/pages/hidden")
+    login=$(in_ddev curl -sk --max-time 60 "$BACKEND_URL/typo3/" | grep -c t3-login-submit)
+    visible=$(in_ddev curl -sk --max-time 60 "$TOKEN_SITE_URL/mini/pages/visible" | grep -c "Text of Visible")
+    hidden=$(in_ddev curl -sk --max-time 60 -o /dev/null -w "%{http_code}" "$TOKEN_SITE_URL/mini/pages/hidden")
     if [ "$login" -gt 0 ] && [ "$visible" -gt 0 ] && [ "$hidden" = 404 ]; then
       return 0
     fi

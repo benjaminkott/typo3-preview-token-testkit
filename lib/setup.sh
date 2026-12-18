@@ -87,18 +87,6 @@ if [ ! -f "$KIT/build/config/system/settings.php" ]; then
     --admin-username=kit-setup --admin-user-password="Kit-$RANDOM$RANDOM-1a!" --admin-email=admin@example.com \
     --project-name="Preview token test kit" --server-type=apache --force --no-interaction > /dev/null
   (cd "$KIT" && ddev mysql -e "DELETE FROM be_users WHERE username = 'kit-setup'")
-  HOSTS=$(echo "$BACKEND_HOST|$TOKEN_HOST" | sed 's/[.]/\\./g')
-  cat > "$KIT/build/config/system/additional.php" <<PHP
-<?php
-
-// Written by make setup
-
-declare(strict_types=1);
-
-\$GLOBALS['TYPO3_CONF_VARS']['SYS']['trustedHostsPattern'] = '$HOSTS';
-\$GLOBALS['TYPO3_CONF_VARS']['SYS']['displayErrors'] = 1;
-\$GLOBALS['TYPO3_CONF_VARS']['SYS']['devIPmask'] = '*';
-PHP
 fi
 
 # 5. The mini site and the packages for the Playwright tests, in the container. The output of npm stays visible:

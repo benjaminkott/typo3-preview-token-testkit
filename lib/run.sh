@@ -11,6 +11,9 @@ set -e
 . "$(dirname "$0")/common.sh"
 . "$KIT/core.lock"
 failed=0
+# Runs of a variant do not stand for the default one, see run_key()
+variant_argument=()
+[ "$VARIANT" = default ] || variant_argument=("VARIANT=$VARIANT")
 
 new_results() {
   if [ ! -L "$KIT/core" ]; then
@@ -49,6 +52,15 @@ run_dir() {
   fi
 }
 
+# After a variant: the hosts and settings of the default again. In a subshell, as common.sh sets them.
+restore_default() {
+  [ "$VARIANT" = default ] && return
+  step "Building the default variant again"
+  if ! (VARIANT=default && . "$KIT/lib/common.sh" && deploy) > "$RESULTS/restore.log" 2>&1; then
+    echo "The default variant could not be built again, see $RESULTS/restore.log; run make deploy" >&2
+  fi
+}
+
 run_deploy() {
   if ! deploy > "$RESULTS/deploy.log" 2>&1; then
     tail -20 "$RESULTS/deploy.log"
@@ -63,7 +75,7 @@ run_deploy() {
 # With HEADED set, the test list also goes to the terminal, so one sees which test the browser shows.
 run_tests() {
   LABEL=$(node "$KIT/browser/support/run-label.js")
-  write_run_json "$@"
+  write_run_json "${variant_argument[@]}" "$@"
   echo "Run: $LABEL"
   if (set -o pipefail; (cd "$KIT/browser" && REPORT_DIR=$RESULTS RUN_LABEL=$LABEL \
       npx playwright test --pass-with-no-tests "$@") 2>&1 | log_tests "$RESULTS/tests.log"); then
@@ -168,7 +180,7 @@ auto_clean() {
 }
 
 case "${1:-all}" in
-  all) shift; new_results; run_deploy; run_tests "$@" ;;
+  all) shift; new_results; trap restore_default EXIT; run_deploy; run_tests "$@" ;;
   deploy) new_results; run_deploy ;;
   tests) shift; new_results; run_tests "$@" ;;
   mutation) new_results; "$KIT/mutation/run.sh" "${2:-2}" "$RESULTS" || failed=1 ;;

@@ -1,0 +1,10 @@
+# The token site on another registrable domain than the backend, for the variants cross-site* (lib/common.sh).
+# *.ddev.site is not on the Public Suffix List, so a browser treats all hosts of DDEV as the same site. The name
+# exists only in the network of the containers, where the browser of the tests runs: it leads directly to the web
+# server, which has HTTPS with a certificate that the tests accept (ignoreHTTPSErrors).
+services:
+  web:
+    networks:
+      default:
+        aliases:
+          - site.preview-token-kit.test
