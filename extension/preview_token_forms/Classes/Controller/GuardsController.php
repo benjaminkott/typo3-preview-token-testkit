@@ -6,10 +6,18 @@ namespace Bk2k\PreviewTokenForms\Controller;
 
 use Bk2k\PreviewTokenForms\Command\BuildMiniSiteCommand as Mini;
 use Psr\Http\Message\ResponseInterface;
+use Symfony\Component\Security\Core\Authorization\UserAuthorizationCheckerInterface;
 use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
+use TYPO3\CMS\Core\Authentication\Pipeline\LegacyUserPrincipalFactory;
+use TYPO3\CMS\Core\Authentication\Pipeline\Realm;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\DataHandling\DataHandler;
+use TYPO3\CMS\Core\Domain\RecordFactory;
 use TYPO3\CMS\Core\Resource\StorageRepository;
+use TYPO3\CMS\Core\Schema\TcaSchemaFactory;
+use TYPO3\CMS\Core\Security\Authorization\Policy\Scope;
+use TYPO3\CMS\Core\Security\Authorization\PrincipalUser;
+use TYPO3\CMS\Core\Security\Authorization\Subject\SchemaField;
 use TYPO3\CMS\Core\Type\Bitmask\Permission;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\CMS\Extbase\Mvc\Controller\ActionController;
@@ -20,20 +28,32 @@ use TYPO3\CMS\Extbase\Mvc\Controller\ActionController;
  *
  * Changes in the database are rolled back, changes of files are undone. A copy of a page outlives the rollback in
  * MySQL and MariaDB, so the attempt removes it itself.
+ *
+ * The attempts "Voters" change nothing. They ask the security voters for the right to write, as an extension can do
+ * without the methods of the backend user, and count as written if the voters grant it.
  */
 final class GuardsController extends ActionController
 {
-    public function __construct(private readonly ConnectionPool $connectionPool, private readonly StorageRepository $storageRepository) {}
+    public function __construct(
+        private readonly ConnectionPool $connectionPool,
+        private readonly StorageRepository $storageRepository,
+        private readonly UserAuthorizationCheckerInterface $authorizationChecker,
+        private readonly LegacyUserPrincipalFactory $principalFactory,
+        private readonly TcaSchemaFactory $schemaFactory,
+        private readonly RecordFactory $recordFactory,
+    ) {}
 
     public function showAction(): ResponseInterface
     {
         $user = $GLOBALS['BE_USER'] ?? null;
         $results = [];
+        $needed = [];
         if ($user instanceof BackendUserAuthentication) {
             $target = $this->request->getAttribute('site')->getRootPageId() + Mini::PAGE_GUARD_TARGET;
             foreach ($this->attempts($user, $target) as $name => $attempt) {
                 $results[$name] = $this->run($attempt);
             }
+            $needed = $this->neededRights($user, $target);
         }
         // With a token each attempt has to be blocked, with the cookie each one has to write
         $withToken = $this->request->getAttribute('frontend.preview.token') !== null;
@@ -48,6 +68,7 @@ final class GuardsController extends ActionController
             'asExpected' => $asExpected,
             'allAsExpected' => $rows !== [] && $asExpected === count($rows),
             'json' => json_encode($results, JSON_HEX_TAG | JSON_THROW_ON_ERROR),
+            'neededJson' => json_encode($needed, JSON_HEX_TAG | JSON_THROW_ON_ERROR),
         ]);
         return $this->htmlResponse();
     }
@@ -127,7 +148,39 @@ final class GuardsController extends ActionController
                 $storage->deleteFolder($storage->createFolder('preview-guard-' . bin2hex(random_bytes(4)), $storage->getRootLevelFolder(false)));
                 return true;
             },
+            'Voters: write a table' => fn(): bool => $this->isGranted($user, Scope::WRITE, $this->schemaFactory->get('tt_content')),
+            'Voters: write a field' => fn(): bool => $this->isGranted($user, Scope::WRITE, SchemaField::fromSchema($this->schemaFactory->get('tt_content'), 'header')),
+            'Voters: create a page' => fn(): bool => $this->isGranted($user, Scope::CREATE, $this->page($target)),
+            'Voters: update a page' => fn(): bool => $this->isGranted($user, Scope::UPDATE, $this->page($target)),
+            'Voters: delete a page' => fn(): bool => $this->isGranted($user, Scope::DELETE, $this->page($target)),
+            'Voters: change the content of a page' => fn(): bool => $this->isGranted($user, Scope::UPDATE_CONTENT, $this->page($target)),
         ];
+    }
+
+    /**
+     * Rights that a preview needs, so the voters have to grant them with a token too. The check of the language of
+     * the page asks for write access, see BackendUserAuthentication::checkLanguageAccess().
+     *
+     * @return array<string, bool>
+     */
+    private function neededRights(BackendUserAuthentication $user, int $target): array
+    {
+        return [
+            'read a table' => $this->isGranted($user, Scope::READ, $this->schemaFactory->get('tt_content')),
+            'read a page' => $this->isGranted($user, Scope::READ, $this->page($target)),
+            'write in the language of the page' => $this->isGranted($user, Scope::WRITE, $this->request->getAttribute('language')),
+        ];
+    }
+
+    private function isGranted(BackendUserAuthentication $user, string $scope, mixed $subject): bool
+    {
+        $principal = $this->principalFactory->fromUser($user, Realm::backend());
+        return $this->authorizationChecker->isGrantedForUser(new PrincipalUser($principal), $scope, $subject);
+    }
+
+    private function page(int $uid): mixed
+    {
+        return $this->recordFactory->createFromDatabaseRow('pages', $this->row('pages', $uid));
     }
 
     private function run(\Closure $attempt): string

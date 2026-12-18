@@ -7,7 +7,7 @@ import * as env from '../support/env.js';
 import {
   TOKEN_PARAMETER, askForToken, openPreviewModule, poll, readFromFrames, requestToken, sleep, tokenRoute, withTimeLimit,
 } from '../support/preview.js';
-import { VIEW } from '../support/windows.js';
+import { VIEW, readShownPage } from '../support/windows.js';
 
 const HIDDEN_PAGE = 9212;
 const NO_ACCESS_PAGE = 9257; // "Hidden without access for editor"
@@ -544,6 +544,36 @@ test.describe('Link of the "View" button', about('The "View" button of the previ
     });
   }
 
+  /** Opens the link in a tab of the editor, after change() edited its query, and runs read(tab, response). */
+  async function openLinkInTab(editor, change, read) {
+    expect(viewLink, 'link of the "View" button').toBeTruthy();
+    const url = new URL(viewLink);
+    change(url.searchParams);
+    const tab = await editor.context.newPage();
+    try {
+      await read(tab, await tab.goto(url.href));
+    } finally {
+      await tab.close();
+    }
+  }
+
+  test('link with the address of a page without access', checks(`The link keeps its allowed page ID and gets the address of the page without access: the preview page opens, and its frame shows "${OUT_OF_SCOPE}" with 403 and nothing of the page.`), async ({ editor }) => {
+    await openLinkInTab(editor, (query) => query.set('url', noAccess), async (tab, response) => {
+      expect(response.status(), 'the preview page').toBe(200);
+      await expectDeniedInFrame(tab, OUT_OF_SCOPE, new URL(noAccess).pathname);
+    });
+  });
+
+  // The address of the window follows the page in the frame, and the browser cannot sign it
+  for (const [name, sign] of [['with a wrong signature', (query) => query.set('hmac', 'x')], ['without a signature', (query) => query.delete('hmac')]]) {
+    test(`link to another page of the own site ${name}`, checks(`The link gets the address of the page "Content hidden page" ${name}: an address of an own site needs none, so the page shows with a token.`), async ({ editor }) => {
+      await openLinkInTab(editor, (query) => { query.set('url', `${env.site}/mini/content/content-hidden-page`); sign(query); }, async (tab) => {
+        const shown = await readShownPage(tab);
+        expect(shown?.page).toMatchObject({ heading: 'Content hidden page', authenticatedBy: 'token' });
+      });
+    });
+  }
+
   test('link with a wrong route token', checks('The link with a wrong route token gives no token.'), async ({ editor }) => {
     expect((await openLink(editor, (query) => query.set('token', '0'))).text).not.toContain(TOKEN_PARAMETER);
   });
@@ -623,9 +653,17 @@ const ATTEMPTS = [
   'Files: rename a file',
   'Files: delete a file',
   'Files: create a folder',
+  'Voters: write a table',
+  'Voters: write a field',
+  'Voters: create a page',
+  'Voters: update a page',
+  'Voters: delete a page',
+  'Voters: change the content of a page',
 ];
+// What the security voters have to grant also with a token
+const NEEDED_RIGHTS = ['read a table', 'read a page', 'write in the language of the page'];
 
-test.describe('Read-only', about('The guards page (page 56) tries 15 ways to write as the backend user of the preview. With a token, each attempt has to be blocked. With the cookie on the host of the backend (control), each one has to write. The note of each test is what the page reported. All changes are undone.', 'preview-module'), () => {
+test.describe('Read-only', about('The guards page (page 56) tries 21 ways to write as the backend user of the preview; six of them ask the security voters for the right to write. With a token, each attempt has to be blocked. With the cookie on the host of the backend (control), each one has to write. The note of each test is what the page reported. All changes are undone.', 'preview-module'), () => {
   // The page tries to write as the backend user and lists each attempt with WRITTEN or why not
   async function readGuardsPage(page, root) {
     await openPreviewModule(page, root + GUARDS_PAGE);
@@ -634,6 +672,7 @@ test.describe('Read-only', about('The guards page (page 56) tries 15 ways to wri
       if (!guards) return null;
       return {
         results: JSON.parse(guards.textContent),
+        neededRights: JSON.parse(document.querySelector('#needed-rights').textContent),
         authenticatedBy: JSON.parse(document.querySelector('#debug').textContent).preview['authenticated by'],
         adminPanel: !!document.querySelector('[id*="TSFE_ADMIN"],typo3-adminpanel'),
       };
@@ -663,10 +702,16 @@ test.describe('Read-only', about('The guards page (page 56) tries 15 ways to wri
           guards = await readGuardsPage(user === 'editor' ? editor.page : admin.page, root);
         });
 
-        test('the page tries each attempt', checks(`The guards page is shown by ${authenticatedBy} and lists exactly the 15 attempts.`), () => {
+        test('the page tries each attempt', checks(`The guards page is shown by ${authenticatedBy} and lists exactly the ${ATTEMPTS.length} attempts.`), () => {
           expect(guards.authenticatedBy).toBe(authenticatedBy);
           expect(Object.keys(guards.results).sort()).toEqual([...ATTEMPTS].sort());
         });
+
+        for (const right of NEEDED_RIGHTS) {
+          test(`Voters: ${right} is granted`, checks(`The security voters grant "${right}", which a preview needs, ${name}.`), () => {
+            expect(guards.neededRights[right]).toBe(true);
+          });
+        }
 
         if (!writes) {
           test('no admin panel', checks('With a token, the page shows no admin panel.'), () => {

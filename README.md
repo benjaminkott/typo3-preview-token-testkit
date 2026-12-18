@@ -70,7 +70,7 @@ fixed uids, so each build gives the same result:
 Both have the same pages below `/mini/`: hidden, scheduled, expired and
 restricted pages and content, workspace changes, translations,
 redirects, links, Extbase forms, the form framework, felogin,
-indexed_search, and a page that tries 15 ways to write. Each page shows
+indexed_search, and a page that tries 21 ways to write. Each page shows
 a debug panel (authentication, user, workspace, groups, date, cache);
 the tests read the same data from `script#debug`.
 

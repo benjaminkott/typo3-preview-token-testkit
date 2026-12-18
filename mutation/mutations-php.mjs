@@ -58,6 +58,7 @@ const PAGE_TEMPLATE = `${SYSEXT}/backend/Resources/Private/Templates/PreviewPage
 const AJAX_ROUTES = `${SYSEXT}/backend/Configuration/Backend/AjaxRoutes.php`;
 const AUTHENTICATOR = `${SYSEXT}/frontend/Classes/Middleware/PreviewTokenAuthenticator.php`;
 const TOKEN_USER = `${SYSEXT}/frontend/Classes/Authentication/PreviewTokenUserAuthentication.php`;
+const VOTER = `${SYSEXT}/frontend/Classes/Security/Authorization/PreviewTokenUserVoter.php`;
 const PAGE_PERMISSIONS = `${SYSEXT}/frontend/Classes/Middleware/PreviewTokenPagePermissions.php`;
 const REQUEST_CHECK = `${SYSEXT}/frontend/Classes/Preview/PreviewRequestCheck.php`;
 const REQUEST_KIND = `${SYSEXT}/frontend/Classes/Preview/PreviewRequestKind.php`;
@@ -129,6 +130,19 @@ export const MUTATIONS = [
   { name: "checkRecordEditAccess", file: TOKEN_USER, from: "return new AccessCheckResult(false, 'A read-only backend user cannot change records');", to: "return parent::checkRecordEditAccess($table, $row, $newRecord, $checkFullLanguageAccess);", tests: "FE" },
   { name: "backend session cookie wins over the token", file: BACKEND_USER_AUTHENTICATOR, from: "$request->getAttribute(PreviewToken::REQUEST_ATTRIBUTE) !== null", to: "false", tests: "FE" },
   { name: "workspace preview link changes the token user", file: WORKSPACE_PREVIEW, from: "$request->getAttribute(PreviewToken::REQUEST_ATTRIBUTE) !== null", to: "false", tests: "FE" },
+  // Security voters, for code that does not ask the backend user itself
+  { name: "voter: denies nothing", file: VOTER, from: "return self::ACCESS_DENIED;", to: "return self::ACCESS_ABSTAIN;", tests: "FE" },
+  { name: "voter: denies reading", file: VOTER, from: "[Scope::READ, Scope::ACCESS]", to: "[Scope::ACCESS]", tests: "FE" },
+  {
+    name: "voter: denies the language of the page",
+    file: VOTER,
+    from: /return is_a\(\$subjectType, TcaSchema::class, true\)[\s\S]*?READ_ONLY_SCOPES\) === \[\]\n        \) \{/,
+    to: "return true;\n    }\n\n    public function vote(TokenInterface $token, mixed $subject, array $attributes, ?Vote $vote = null): int\n    {\n        if (array_diff($attributes, self::READ_ONLY_SCOPES) === []) {",
+    tests: "FE",
+  },
+  { name: "voter: leaves out tables", file: VOTER, from: "is_a($subjectType, TcaSchema::class, true)\n            || ", to: "", tests: "FE" },
+  { name: "voter: leaves out fields", file: VOTER, from: "\n            || is_a($subjectType, SchemaField::class, true)", to: "", tests: "FE" },
+  { name: "voter: leaves out records", file: VOTER, from: "\n            || is_a($subjectType, RecordInterface::class, true)", to: "", tests: "FE" },
   // Answer
   { name: "page cache", file: AUTHENTICATOR, from: "$cacheInstruction->disableCache('EXT:frontend: Preview token bypasses the page cache.');", to: "", tests: "FE" },
   { name: "Cache-Control", file: AUTHENTICATOR, from: "            ->withHeader('Cache-Control', 'private, no-store')\n", to: "", tests: "FE" },
