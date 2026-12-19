@@ -3,12 +3,12 @@
 # setup.sh compares the linked checkout with TIP; README, "Counter-test", uses BASE.
 GERRIT=https://review.typo3.org/Packages/TYPO3.CMS
 BASE=b797dc7a53281dfa33b10ac4140b03a30516e93f
-TIP=0caea31dab674ff3610a13370e355718eed4760b
-TIP_REF=refs/changes/19/98719/16
+TIP=21401c1a0683eb309039518016353c4016e1e425
+TIP_REF=refs/changes/19/98719/17
 # Change, patch set, commit, in their order on BASE
 CHAIN="
-97235 33 47f75730a230f34f4e1213fd72d05e4855e2e371 Preview hidden or restricted pages across site domains
-98766 13 fe23dfc60fc84319e24454a526020dc53e5eb6d8 Keep the preview on redirects
-98325 17 e41d140eb69ac6188b7033383ae8feaeb2e257d2 Continue the preview on the next page of the frame
-98719 16 0caea31dab674ff3610a13370e355718eed4760b Keep the simulated date and groups in a preview
+97235 34 e8bcc13c82ecf3e5691aad7bf288ce058776522b Preview hidden or restricted pages across site domains
+98766 14 84a42124af6a17deb5c42835374f46254492787d Keep the preview on redirects
+98325 18 1f7d38d62ce54a406e6372eb3e1ea7a205cad857 Continue the preview on the next page of the frame
+98719 17 21401c1a0683eb309039518016353c4016e1e425 Keep the simulated date and groups in a preview
 "

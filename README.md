@@ -238,20 +238,18 @@ as Playwright or the browser does not show them everywhere:
 
 ## Last result
 
-State of `core.lock` (97235 PS 33, 98766 PS 13, 98325 PS 17, 98719 PS 16
-on `main` of 19 December 2026). The runs used the patch sets before (98766
-PS 12, 98325 PS 16, 98719 PS 15), which have the same source code; only the
-commit message of 98766 changed.
+State of `core.lock` (97235 PS 34, 98766 PS 14, 98325 PS 18, 98719 PS 17
+on `main` of 19 December 2026).
 
-The same 607 tests on each state of the chain, in Chromium:
+The same 351 tests on each state of the chain, in Chromium:
 
-| Checkout | Passed | Failed | Did not run | Passes now, not before |
-|---|---|---|---|---|
-| base without the chain | 160 | 372 | 75 |  |
-| 97235 | 447 | 160 | 0 | 287 |
-| and 98766 | 450 | 157 | 0 | 3 |
-| and 98325 | 571 | 36 | 0 | 127 |
-| and 98719, the whole chain | 607 | 0 | 0 | 36 |
+| Checkout | Passed | Failed | Passes now, not before |
+|---|---|---|---|
+| base without the chain | 54 | 297 |  |
+| 97235 | 202 | 149 | 148 |
+| and 98766 | 205 | 146 | 3 |
+| and 98325 | 315 | 36 | 116 |
+| and 98719, the whole chain | 351 | 0 | 36 |
 
 The failures with 98325 are all in `simulation.spec.js` and need 98719.
 Six of them pass without 98325: with it alone, a link of the page in the
@@ -262,16 +260,19 @@ The whole chain in other ways:
 
 | Run | Result |
 |---|---|
-| `ENGINE=firefox` | 607 of 607 passed |
-| `ENGINE=webkit` | 607 of 607 passed |
-| `VARIANT=cross-site` | 603 passed, 4 failed |
-| `VARIANT=cross-site-fe-none` | 605 passed, 2 failed |
-| `VARIANT=cross-site-be-lax` | 603 passed, 4 failed |
-| `VARIANT=cross-site-be-none` | 603 passed, 4 failed |
+| `ENGINE=firefox` | 351 of 351 passed |
+| `ENGINE=webkit` | 351 of 351 passed |
+| `VARIANT=cross-site` | 347 passed, 4 failed |
+| `VARIANT=cross-site-fe-none` | 349 passed, 2 failed |
+| `VARIANT=cross-site-be-lax` | 347 passed, 4 failed |
+| `VARIANT=cross-site-be-none` | 347 passed, 4 failed |
 | `VARIANT=cookie-name` | 90 of 90 passed |
 | `VARIANT=cookie-domain` | 12 of 12 passed |
 | `VARIANT=cookie-domain-sys` | 12 of 12 passed |
 | mutations | 121 of 121 in PHP and 20 of 20 in TypeScript caught |
+
+The mutations ran with the patch sets before, which have the same source
+code and fewer tests.
 
 The failures of the cross-site variants are the ones named in
 [Variants](#variants).
