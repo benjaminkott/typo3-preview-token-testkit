@@ -233,8 +233,10 @@ as Playwright or the browser does not show them everywhere:
 
 ## Last result
 
-State of `core.lock` (97235 PS 33, 98766 PS 12, 98325 PS 16, 98719 PS 15
-on `main` of 19 December 2026).
+State of `core.lock` (97235 PS 33, 98766 PS 13, 98325 PS 17, 98719 PS 16
+on `main` of 19 December 2026). The runs used the patch sets before (98766
+PS 12, 98325 PS 16, 98719 PS 15), which have the same source code; only the
+commit message of 98766 changed.
 
 The same 607 tests on each state of the chain, in Chromium:
 
