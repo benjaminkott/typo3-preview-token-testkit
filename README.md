@@ -191,9 +191,13 @@ once live and once in the workspace. The core sends the cookie with the
 nonce of the request token (`__Secure-typo3nonce_…`) always with
 `SameSite=Strict`, so Chrome does not store it in a cross-site frame and
 the site refuses the login. `FE/cookieSameSite` = `none` alone does not
-help. With the default `lax`, the session of the frontend user would be
-lost as well. The preview does not change this; it is the same for each
+help. The preview does not change this; it is the same for each
 cross-site frame.
+
+Where `FE/cookieSameSite` is the default `lax`, the form with the session
+of the frontend user fails as well, once live and once in the workspace:
+the browser does not keep that cookie in a cross-site frame. Both tests
+pass with `cross-site-fe-none`.
 
 ## Other browsers
 
@@ -204,6 +208,16 @@ once and name one:
 make setup CORE=../typo3-core ENGINES="chromium firefox webkit"
 make test ENGINE=firefox
 ```
+
+All tests run in each browser. Three things are measured in another way,
+as Playwright or the browser does not show them everywhere:
+
+- The HTTP status of the preview frame: Firefox and WebKit do not give it
+  to a script in the page, so there it comes from the answer of the server.
+- The cookies of an attack (`foreign.spec.js`): the server writes their
+  names down, see `kit_witness` in `lib/request-settings.php`.
+- The permission for a public website to open a local address exists only
+  in Chromium.
 
 ## Troubleshooting
 
@@ -219,22 +233,43 @@ make test ENGINE=firefox
 
 ## Last result
 
-State of `core.lock` (97235 PS 33, 98766 PS 12, 98325 PS 15, 98719 PS 14
-on `main` of 19 December 2026):
+State of `core.lock` on `main` of 19 December 2026: 97235 PS 33 and
+98766 PS 12 as on Gerrit. 98325 and 98719 are local commits in this state
+and **not yet on Gerrit**; the patch sets there (PS 15 and PS 14) are older,
+and the kit finds failures in them.
 
-| Checkout | Result |
+The same 607 tests on each state of the chain, in Chromium:
+
+| Checkout | Passed | Failed | Did not run | Passes now, not before |
+|---|---|---|---|---|
+| base without the chain | 160 | 372 | 75 |  |
+| 97235 | 447 | 160 | 0 | 287 |
+| and 98766 | 450 | 157 | 0 | 3 |
+| and 98325 | 571 | 36 | 0 | 127 |
+| and 98719, the whole chain | 607 | 0 | 0 | 36 |
+
+The failures with 98325 are all in `simulation.spec.js` and need 98719.
+Six of them pass without 98325: with it alone, a link of the page in the
+frame can name a simulated date or group itself. 98719 removes these
+parameters.
+
+The whole chain in other ways:
+
+| Run | Result |
 |---|---|
-| the whole chain | 454 of 454 passed |
-| the whole chain, `VARIANT=cross-site` | 452 passed, 2 failed: the login of felogin, see [Variants](#variants) |
-| mutations | 119 of 119 in PHP and 17 of 17 in TypeScript caught |
+| `ENGINE=firefox` | 607 of 607 passed |
+| `ENGINE=webkit` | 607 of 607 passed |
+| `VARIANT=cross-site` | 603 passed, 4 failed |
+| `VARIANT=cross-site-fe-none` | 605 passed, 2 failed |
+| `VARIANT=cross-site-be-lax` | 603 passed, 4 failed |
+| `VARIANT=cross-site-be-none` | 603 passed, 4 failed |
+| `VARIANT=cookie-name` | 90 of 90 passed |
+| `VARIANT=cookie-domain` | 12 of 12 passed |
+| `VARIANT=cookie-domain-sys` | 12 of 12 passed |
+| mutations | 121 of 121 in PHP and 20 of 20 in TypeScript caught |
 
-Not run again for these patch sets. The state before (PS 32, 11, 14 and
-13), with the 421 tests of that time:
-
-| Checkout | Result |
-|---|---|
-| 97235 alone | 338 passed, 83 failed; they need the later changes: the next page in the frame (98325) and the preview on redirects (98766) |
-| base without the chain | 122 passed, 249 failed, 50 did not run |
+The failures of the cross-site variants are the ones named in
+[Variants](#variants).
 
 The browser tests do not cover:
 
