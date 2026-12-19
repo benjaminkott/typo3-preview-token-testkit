@@ -27,8 +27,7 @@ checkout changed or to link another one.
 
 Backend: `https://typo3-preview-token-testkit.ddev.site/typo3/`, users
 `admin`, `editor`, `workspace-editor`, `mount-editor` (only the page
-"Pages" and the pages below it), `english-editor` (no right to German),
-`locked-editor` (a test changes its record) and `no-workspace-editor`
+"Pages" and the pages below it) and `no-workspace-editor`
 (no right to any workspace), password `#Password1`. The password is for
 a local instance only; do not build the site anywhere others can reach.
 
@@ -75,25 +74,31 @@ Only `admin` may see it.
 
 The first two have the same pages below `/mini/`: hidden, scheduled, expired and
 restricted pages and content, workspace changes, translations,
-redirects, links, Extbase forms, the form framework, felogin,
-indexed_search, and a page that tries 21 ways to write. Each page shows
+redirects, links, Extbase forms, the form framework, felogin
+and indexed_search. Each page shows
 a debug panel (authentication, user, workspace, groups, date, cache);
 the tests read the same data from `script#debug`.
 
 The build ends with a checksum. Two instances with the same checksum
 have the same site.
 
-Some tests need other settings for single requests: a locked backend, a
-Content Security Policy or a database without the table for the tokens.
+Some tests need other settings for single requests: a Content Security
+Policy or a database without the table for the tokens.
 They send a cookie for that, see `lib/request-settings.php`, so the
 tests that run at the same time keep the normal settings.
 
 ## The tests
 
+The kit tests only what the test setup of the core cannot: a user in a
+real browser on two hosts. The functional and JavaScript tests of the
+core check everything that needs no browser or only one host, such as
+used and wrong tokens, the headers of the answer, a locked backend, a
+changed user and the attempts to write.
+
 | File | What it checks |
 |---|---|
-| `browser/tests/guards.spec.js` | attacks on the token: used twice, wrong values, other addresses and pages, outside the frame, forged requests, foreign websites, messages between windows, the end of the session; the message of each denial; a public page without access of the editor, shown as to a visitor; and that a token can only read, live and in a workspace |
-| `browser/tests/instance.spec.js` | the installation changes after the token was issued: the backend is locked, the user is disabled, expired, deleted or without its group; the table for the tokens is missing; the table contains no secret in plain text |
+| `browser/tests/guards.spec.js` | attacks in the browser: messages between windows, nested and foreign frames, a changed link of the "View" button, the token route without a login or with a wrong route token; the message in the frame for a page without access and after the logout; a public page without access of the editor, shown as to a visitor; and a preview that stays open longer than a token lives |
+| `browser/tests/instance.spec.js` | the preview module while the table for the tokens is missing |
 | `browser/tests/other-site.spec.js` | a page of another website of the installation, and a preview that an event listener sends to a foreign host |
 | `browser/tests/simulation.spec.js` | the simulated date and frontend user group stay on the next page in the frame, and the page cannot choose them |
 | `browser/tests/csp.spec.js` | the next page in the frame on a site with a policy that allows only scripts with a nonce |

@@ -7,9 +7,8 @@ export const HIDDEN_PAGE = 9212;
 export const hidden = `${env.site}/mini/pages/hidden`;
 export const noRedirect = { maxRedirects: 0, failOnStatusCode: false };
 
-// Request headers of the browser, by what loads the address
+// Request headers of the browser for a frame
 export const IN_FRAME = { 'Sec-Fetch-Dest': 'iframe', 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Site': 'cross-site' };
-export const IN_WINDOW = { 'Sec-Fetch-Dest': 'document', 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Site': 'none' };
 
 /** Requests an address as a visitor of the site, by default as a frame. */
 export async function visit(visitor, url, headers = IN_FRAME) {
@@ -21,8 +20,6 @@ export async function visit(visitor, url, headers = IN_FRAME) {
     headerList: response.headersArray(),
   };
 }
-
-export const showsHiddenPage = (answer) => answer.status === 200 && answer.text.includes('Text of Hidden');
 
 /**
  * Address with a new token, by default for the hidden page, or null: the editor opens the link of the "View" button

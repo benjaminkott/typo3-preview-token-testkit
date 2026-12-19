@@ -40,22 +40,17 @@ final class BuildMiniSiteCommand extends Command
     public const PAGE_FOREIGN_HOST = 22;
     public const PAGE_NAVIGATION_VISIBLE = 51;
     public const PAGE_NAVIGATION_HIDDEN = 52;
-    public const PAGE_GUARD_TARGET = 91;
     public const PAGE_STORAGE = 90;
     public const WORKSPACE = 9200;
-    public const GUARD_FILE = 'preview-guard.txt';
-    public const GUARD_FILE_CONTENT = 'The preview must not change this file';
     private const GROUP = 9200;
     // Same rights as GROUP, but only the page "Pages" and the pages below it in the page tree
     private const MOUNT_GROUP = 9201;
-    // Same rights as GROUP, but only for English
-    private const ENGLISH_GROUP = 9202;
     // Same rights as GROUP, but neither the live workspace nor the workspace of the mini site
-    private const NO_WORKSPACE_GROUP = 9203;
+    private const NO_WORKSPACE_GROUP = 9202;
     private const PASSWORD = '#Password1';
     // The workspace is stored with the user, so the tests in the workspace get an editor of their own and can run
-    // at the same time as the tests in live. A test changes the record of locked-editor, so nobody else uses it.
-    private const USERS = ['admin', 'editor', 'workspace-editor', 'mount-editor', 'english-editor', 'locked-editor', 'no-workspace-editor'];
+    // at the same time as the tests in live.
+    private const USERS = ['admin', 'editor', 'workspace-editor', 'mount-editor', 'no-workspace-editor'];
     private const FRONTEND_USER = 'member';
     private const IMAGE = 'preview-mini-site.png';
 
@@ -124,11 +119,9 @@ final class BuildMiniSiteCommand extends Command
             false
         );
         $this->image = $file->getUid();
-        ($storage->hasFile('/' . self::GUARD_FILE) ? $storage->getFile('/' . self::GUARD_FILE) : $storage->createFile(self::GUARD_FILE, $storage->getRootLevelFolder(false)))->setContents(self::GUARD_FILE_CONTENT);
         $groups = [
             self::GROUP => ['title' => 'Mini site editors', 'db_mountpoints' => self::TOKEN . ',' . self::COOKIE],
             self::MOUNT_GROUP => ['title' => 'Mini site editors of the pages', 'db_mountpoints' => (string)(self::TOKEN + self::PAGE_PAGES)],
-            self::ENGLISH_GROUP => ['title' => 'Mini site editors of the English pages', 'db_mountpoints' => self::TOKEN . ',' . self::COOKIE, 'allowed_languages' => '0'],
             self::NO_WORKSPACE_GROUP => ['title' => 'Mini site editors without a workspace', 'db_mountpoints' => self::TOKEN . ',' . self::COOKIE, 'workspace_perms' => 0],
         ];
         foreach ($groups as $uid => $fields) {
@@ -137,7 +130,7 @@ final class BuildMiniSiteCommand extends Command
                 'allowed_languages' => '0,1', 'explicit_allowdeny' => 'tt_content:CType:text', 'workspace_perms' => 1, 'pagetypes_select' => '1,4']);
         }
         $this->data('be_users', self::GROUP, ['pid' => 0, 'username' => self::USERS[0], 'password' => self::PASSWORD, 'disable' => 0, 'admin' => 1]);
-        foreach ([1 => self::GROUP, 2 => self::GROUP, 3 => self::MOUNT_GROUP, 4 => self::ENGLISH_GROUP, 5 => self::GROUP, 6 => self::NO_WORKSPACE_GROUP] as $index => $group) {
+        foreach ([1 => self::GROUP, 2 => self::GROUP, 3 => self::MOUNT_GROUP, 4 => self::NO_WORKSPACE_GROUP] as $index => $group) {
             $this->data('be_users', self::GROUP + $index, ['pid' => 0, 'username' => self::USERS[$index], 'password' => self::PASSWORD, 'disable' => 0, 'admin' => 0, 'usergroup' => (string)$group, 'options' => 3, 'workspace_perms' => $group === self::NO_WORKSPACE_GROUP ? 0 : 1]);
         }
         $this->data('sys_workspace', self::WORKSPACE, ['pid' => 0, 'title' => 'Mini site', 'adminusers' => 'be_users_' . self::GROUP, 'members' => 'be_groups_' . self::GROUP . ',be_groups_' . self::MOUNT_GROUP]);
@@ -184,8 +177,6 @@ final class BuildMiniSiteCommand extends Command
             52 => [50, ['title' => 'Navigation hidden page', 'hidden' => 1]],
             53 => [50, ['title' => 'Forms visible page']],
             54 => [50, ['title' => 'Forms hidden page', 'hidden' => 1]],
-            55 => [50, ['title' => 'Guards visible page']],
-            56 => [50, ['title' => 'Guards hidden page', 'hidden' => 1]],
             57 => [50, ['title' => 'Hidden without access for editor', 'hidden' => 1, 'perms_everybody' => 0]],
             58 => [50, ['title' => 'Public without access for editor', 'perms_everybody' => 0]],
             60 => [0, ['title' => 'Languages']],
@@ -204,7 +195,6 @@ final class BuildMiniSiteCommand extends Command
             84 => [80, ['title' => 'Scheduled page two', 'starttime' => $future]],
             85 => [80, ['title' => 'Targets hidden page', 'hidden' => 1]],
             90 => [0, ['title' => 'Storage', 'doktype' => 254]],
-            91 => [90, ['title' => 'Target of the attempts to write', 'doktype' => 254]],
         ];
         foreach ($pages as $offset => [$parent, $fields]) {
             $uid = $root + $offset;
@@ -236,7 +226,7 @@ final class BuildMiniSiteCommand extends Command
                 $this->text($root + $offset, 'Element ' . $name, 'Live text', ['hidden' => $name === 'to show' ? 1 : 0]);
             }
         }
-        foreach ([51 => ['navigation'], 52 => ['navigation'], 53 => ['forms', 'search'], 54 => ['forms', 'search'], 55 => ['guards'], 56 => ['guards'], 74 => ['session'], 81 => ['targets'], 82 => ['targets'], 83 => ['targets'], 84 => ['targets'], 85 => ['targets']] as $offset => $plugins) {
+        foreach ([51 => ['navigation'], 52 => ['navigation'], 53 => ['forms', 'search'], 54 => ['forms', 'search'], 74 => ['session'], 81 => ['targets'], 82 => ['targets'], 83 => ['targets'], 84 => ['targets'], 85 => ['targets']] as $offset => $plugins) {
             foreach ($plugins as $plugin) {
                 $this->text($root + $offset, 'Plugin ' . $plugin, fields: ['CType' => 'previewtokenforms_' . $plugin]);
             }
@@ -407,7 +397,7 @@ final class BuildMiniSiteCommand extends Command
             foreach (['fe_groups', 'sys_workspace'] as $table) {
                 $connection->executeStatement('DELETE FROM ' . $table . ' WHERE uid = ' . $root);
             }
-            $connection->executeStatement('DELETE FROM be_groups WHERE uid IN (' . implode(', ', [self::GROUP, self::MOUNT_GROUP, self::ENGLISH_GROUP, self::NO_WORKSPACE_GROUP]) . ')');
+            $connection->executeStatement('DELETE FROM be_groups WHERE uid IN (' . implode(', ', [self::GROUP, self::MOUNT_GROUP, self::NO_WORKSPACE_GROUP]) . ')');
             $connection->executeStatement('DELETE FROM be_users WHERE uid BETWEEN ' . $root . ' AND ' . ($root + 6));
         }
     }

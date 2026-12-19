@@ -3,12 +3,9 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 /**
- * The cookie with settings for single requests, by their names in lib/request-settings.php. Only the requests that
- * send it have the settings, so there is nothing to restore.
+ * Every request of the browser context to these addresses has the settings, by their names in
+ * lib/request-settings.php. Only these requests have them, so there is nothing to restore.
  */
-export const requestSettings = (...names) => `kit_settings=${names.join('.')}`;
-
-/** Every request of the browser context to these addresses has the settings. */
 export const useSettings = (context, addresses, ...names) => context.addCookies(addresses.map((address) => ({
   name: 'kit_settings', value: names.join('.'), url: address, secure: true, sameSite: 'None',
 })));
