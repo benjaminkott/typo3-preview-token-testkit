@@ -4,11 +4,11 @@
 GERRIT=https://review.typo3.org/Packages/TYPO3.CMS
 BASE=b797dc7a53281dfa33b10ac4140b03a30516e93f
 TIP=c8cb7a2dde62f3b2387168617b092d08ba7a80ad
-TIP_REF=refs/changes/19/98719/14
+TIP_REF=refs/changes/19/98719/15
 # Change, patch set, commit, in their order on BASE
 CHAIN="
 97235 33 47f75730a230f34f4e1213fd72d05e4855e2e371 Preview hidden or restricted pages across site domains
 98766 12 9b2e25f67c3d5ac164cc3ead7fd540eef5fdfa12 Keep the preview on redirects
-98325 local ad5d0d2af5bf68582300c4a365e388e650618512 Continue the preview on the next page of the frame
-98719 local c8cb7a2dde62f3b2387168617b092d08ba7a80ad Keep the simulated date and groups in a preview
+98325 16 ad5d0d2af5bf68582300c4a365e388e650618512 Continue the preview on the next page of the frame
+98719 15 c8cb7a2dde62f3b2387168617b092d08ba7a80ad Keep the simulated date and groups in a preview
 "

@@ -233,10 +233,8 @@ as Playwright or the browser does not show them everywhere:
 
 ## Last result
 
-State of `core.lock` on `main` of 19 December 2026: 97235 PS 33 and
-98766 PS 12 as on Gerrit. 98325 and 98719 are local commits in this state
-and **not yet on Gerrit**; the patch sets there (PS 15 and PS 14) are older,
-and the kit finds failures in them.
+State of `core.lock` (97235 PS 33, 98766 PS 12, 98325 PS 16, 98719 PS 15
+on `main` of 19 December 2026).
 
 The same 607 tests on each state of the chain, in Chromium:
 
