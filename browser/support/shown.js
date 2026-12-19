@@ -1,10 +1,11 @@
 // What the preview frame of a backend page shows, for tests that follow one page after another.
 import { expect } from '@playwright/test';
-import { TOKEN_PARAMETER, previewFrame, withTimeLimit } from './preview.js';
+import { TOKEN_PARAMETER, previewFrame, statusOf, withTimeLimit } from './preview.js';
 
 /** Reads the preview frame; null while it loads. */
 export async function readShown(backendPage) {
-  const read = previewFrame(backendPage)?.evaluate((parameter) => {
+  const frame = previewFrame(backendPage);
+  const read = frame?.evaluate((parameter) => {
     const debug = JSON.parse(document.querySelector('#debug')?.textContent ?? 'null');
     const simulated = debug?.preview ?? {};
     return {
@@ -19,7 +20,7 @@ export async function readShown(backendPage) {
       text: document.body.innerText,
     };
   }, TOKEN_PARAMETER);
-  return read ? withTimeLimit(read, 1500, 'no state').catch(() => null) : null;
+  return read ? withTimeLimit(read, 1500, 'no state').then((shown) => ({ ...shown, status: statusOf(frame, shown.status) })).catch(() => null) : null;
 }
 
 /**

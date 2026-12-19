@@ -5,7 +5,8 @@ import { about, checks, expect, logIn, test } from '../support/fixtures.js';
 import { NOT_AVAILABLE, OUT_OF_SCOPE, deniedMessages, expectDenied, expectDeniedBySite, expectDeniedInFrame } from '../support/denial.js';
 import * as env from '../support/env.js';
 import {
-  TOKEN_PARAMETER, askForToken, openPreviewModule, poll, previewFrame, previewPageLink, readFromFrames, requestToken, sleep, tokenRoute, withTimeLimit,
+  TOKEN_PARAMETER, allowLocalAddresses, askForToken, openPreviewModule, poll, previewFrame, previewPageLink, readFromFrames, requestToken, sleep, statusOf,
+  tokenRoute, withTimeLimit,
 } from '../support/preview.js';
 import { HIDDEN_PAGE, IN_WINDOW, hidden, noRedirect, showsHiddenPage, tokenFromPreviewPage, validToken, visit } from '../support/visitor.js';
 import { VIEW, readShownPage } from '../support/windows.js';
@@ -47,10 +48,11 @@ async function openHiddenPage(page) {
 
 /** The address of the logout of an open backend page. */
 async function logoutLink(page) {
-  const link = await page.evaluate(() => {
+  // The first answer of the backend may be a page that only loads itself again
+  const link = await poll(() => page.evaluate(() => {
     const element = document.querySelector('a[href*="/logout"],form[action*="/logout"]');
     return element ? (element.href || element.action) : null;
-  });
+  }).catch(() => null));
   expect(link, 'logout link').toBeTruthy();
   return link;
 }
@@ -420,10 +422,7 @@ test.describe('Messages between the windows', about('The preview page asks the b
    * Returns the status of the address, the text of the frame and whether Chrome refused to frame it.
    */
   async function frameOnForeignWebsite(context, url) {
-    // Chrome asks before a public website may open a local address. Granted, so the attack really arrives.
-    for (const permission of ['local-network-access', 'local-network', 'loopback-network']) {
-      await context.grantPermissions([permission], { origin: EVIL }).catch(() => {});
-    }
+    await allowLocalAddresses(context, EVIL);
     const tab = await context.newPage();
     try {
       const messages = [];
@@ -644,14 +643,15 @@ for (const { user, workspace, page: publicPage, denied } of publicPageCases) {
     /** Waits until the preview frame shows this. */
     async function expectInFrame(expected) {
       await expect.poll(() => {
-        const read = previewFrame(session.page)?.evaluate((parameter) => ({
+        const frame = previewFrame(session.page);
+        const read = frame?.evaluate((parameter) => ({
           heading: document.querySelector('h1')?.innerText ?? document.body.innerText.slice(0, 80),
           status: performance.getEntriesByType('navigation')[0]?.responseStatus,
           workspace: document.querySelector('#ws')?.innerText,
           user: document.querySelector('#user')?.innerText,
           hasToken: !!new URL(location.href).searchParams.get(parameter),
         }), TOKEN_PARAMETER);
-        return read ? withTimeLimit(read, 1500, 'no state').catch(() => null) : null;
+        return read ? withTimeLimit(read, 1500, 'no state').then((shown) => ({ ...shown, status: statusOf(frame, shown.status) })).catch(() => null) : null;
       }, { timeout: 12_000 }).toEqual({ status: 200, hasToken: true, ...expected });
       // The script of the preview is a module, so it starts after the content
       await session.page.waitForTimeout(500);

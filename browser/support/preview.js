@@ -107,6 +107,39 @@ export async function previewPageLink(user, pageId) {
 }
 
 /**
+ * Chrome asks before a public website may open a local address. Granted, so that an attack of `origin` really arrives.
+ * Firefox and WebKit do not know this permission; WebKit then opens no page in the context at all.
+ */
+export async function allowLocalAddresses(context, origin) {
+  if (env.engine !== 'chromium') return;
+  for (const permission of ['local-network-access', 'local-network', 'loopback-network']) {
+    await context.grantPermissions([permission], { origin }).catch(() => {});
+  }
+}
+
+// Status of the last document that the server sent for each frame
+const answers = new WeakMap();
+
+/** Remembers the status of each document in the frames of a browser context, for statusOf(). */
+export function recordStatus(context) {
+  context.on('response', (response) => {
+    const isRedirect = response.status() >= 300 && response.status() < 400;
+    if (response.request().resourceType() !== 'document' || isRedirect) return;
+    try {
+      answers.set(response.frame(), response.status());
+    } catch {
+      // The first document of a new window can come before its frame exists; only the preview frame counts here
+    }
+  });
+}
+
+/**
+ * Status of the document in a frame. `measured` is responseStatus of the Performance API in the frame. Chromium has it.
+ * Firefox gives 0 and WebKit nothing for the preview frame, so there it is the status of the answer of the server.
+ */
+export const statusOf = (frame, measured) => measured || answers.get(frame);
+
+/**
  * The frame of the preview module that shows the site. In a workspace the module has a second frame
  * with the live page, which gets no token; it is left out.
  */

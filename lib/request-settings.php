@@ -6,6 +6,14 @@
 
 declare(strict_types=1);
 
+// A request with kit_witness=<16 hex digits> leaves the names of its cookies in a file of that name, one line for each
+// request. browser/tests/foreign.spec.js reads there whether an attack had the cookie of the backend.
+$witness = $_GET['kit_witness'] ?? null;
+if (is_string($witness) && preg_match('/^[0-9a-f]{16}$/D', $witness)) {
+    file_put_contents('/tmp/kit-witness-' . $witness, implode(' ', array_keys($_COOKIE)) . PHP_EOL, FILE_APPEND);
+}
+unset($witness);
+
 foreach (explode('.', is_string($_COOKIE['kit_settings'] ?? null) ? $_COOKIE['kit_settings'] : '') as $setting) {
     switch ($setting) {
         case 'admin-only':

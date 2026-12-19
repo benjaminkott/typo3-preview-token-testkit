@@ -13,6 +13,8 @@ if (!backend || !site || !otherSite) {
 
 // Hosts and settings of the instance (lib/common.sh, lib/variants/)
 export const variant = process.env.VARIANT || 'default';
+/** The browser of the run: chromium, firefox or webkit. */
+export const engine = process.env.ENGINE || 'chromium';
 const crossSite = variant.startsWith('cross-site');
 /** What the browser sends as Sec-Fetch-Site when the backend frames the token site. */
 export const siteOfFrame = crossSite ? 'cross-site' : 'same-site';

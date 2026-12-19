@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test as base, expect } from '@playwright/test';
 import * as env from './env.js';
+import { recordStatus } from './preview.js';
 import { WAYS } from './ways.js';
 
 /** Annotations of a test or describe block, with the way through the backend (ways.js) if one is given. */
@@ -51,6 +52,7 @@ export const contextOptions = { ignoreHTTPSErrors: true, viewport: { width: 1500
  */
 export async function logIn(browser, user, workspace = 0) {
   const context = await browser.newContext(contextOptions);
+  recordStatus(context);
   const page = await context.newPage();
   await page.goto(`${env.backend}/typo3/`);
   await page.fill('#t3-username', user);

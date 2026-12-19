@@ -1,7 +1,7 @@
 // How the backend and the site deny a preview: HTTP 403 with one of two messages, never the live page or
 // "Page not found". Labels: core.preview:denied.notAvailable and core.preview:denied.outOfScope.
 import { expect } from '@playwright/test';
-import { TOKEN_PARAMETER, previewFrame, withTimeLimit } from './preview.js';
+import { TOKEN_PARAMETER, previewFrame, statusOf, withTimeLimit } from './preview.js';
 
 /** The token or the request is not accepted, or the user has no access to the backend or the workspace. */
 export const NOT_AVAILABLE = 'This preview is not available.';
@@ -25,13 +25,14 @@ export function expectDeniedBySite(answer, message, note) {
 
 /** What the preview frame shows: path, value of the token parameter, HTTP status and the whole text. */
 async function readFrame(page) {
-  const read = previewFrame(page)?.evaluate((parameter) => ({
+  const frame = previewFrame(page);
+  const read = frame?.evaluate((parameter) => ({
     path: location.pathname,
     token: new URL(location.href).searchParams.get(parameter),
     status: performance.getEntriesByType('navigation')[0]?.responseStatus,
     text: document.body.innerText.trim().slice(0, 200),
   }), TOKEN_PARAMETER);
-  return read ? withTimeLimit(read, 1500, 'no state').catch(() => null) : null;
+  return read ? withTimeLimit(read, 1500, 'no state').then((shown) => ({ ...shown, status: statusOf(frame, shown.status) })).catch(() => null) : null;
 }
 
 /**

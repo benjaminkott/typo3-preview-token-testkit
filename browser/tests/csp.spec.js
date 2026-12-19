@@ -27,9 +27,11 @@ test.describe('Content Security Policy with a nonce', about('The site has a poli
       violations.push(violation);
     });
     await session.context.addInitScript((origin) => {
-      // Not the backend itself, which has its own policy
-      if (location.origin !== origin || !location.pathname.startsWith('/mini/')) return;
-      document.addEventListener('securitypolicyviolation', (event) => {
+      // On the window, with the address read later: in a frame of the same origin, Firefox runs this script on the
+      // empty first document and keeps the window, but not that document
+      window.addEventListener('securitypolicyviolation', (event) => {
+        // Not the backend itself, which has its own policy
+        if (location.origin !== origin || !location.pathname.startsWith('/mini/')) return;
         window.reportViolation(`${event.violatedDirective} ${event.blockedURI} ${event.target?.id ?? ''} ${event.sample}`);
       });
     }, origins[0]);
@@ -108,7 +110,7 @@ test.describe('Content Security Policy with a nonce', about('The site has a poli
       await expectShown(other.page, { heading: 'Targets hidden page', by: 'cookie', workspace });
       await sleep(300);
       expect(violations.filter((violation) => !violation.startsWith('style-src-attr '))).toEqual([]);
-      expect(violations.some(isReportOfPreviewNotice), 'the notice is reported').toBe(true);
+      expect(violations.some(isReportOfPreviewNotice), `the notice is reported, the browser reports ${JSON.stringify(violations)}`).toBe(true);
     } finally {
       await other.context.close();
     }
