@@ -5,6 +5,33 @@ import { poll } from './preview.js';
 /** The "View" button in the doc header of a module. */
 export const VIEW = '.module-docheader [data-dispatch-action="TYPO3.WindowManager.localOpen"]';
 
+/**
+ * Waits until a click on the "View" button of a module works. The button shows before that:
+ * - the script of the backend that handles the click starts later. The backend cancels a click on an element with an
+ *   unknown action and does nothing else, so such a click shows that it has started;
+ * - the page tree moves the frame of the module when it appears, so the click would end on another element.
+ */
+export async function expectViewReady(view) {
+  await expect(view).toBeVisible();
+  await expect(view.page().locator('[role="treeitem"]').first()).toBeVisible();
+  let last = null;
+  await expect.poll(async () => {
+    const handled = await view.evaluate(() => {
+      const probe = document.createElement('span');
+      probe.dataset.dispatchAction = 'kit-unknown-action';
+      document.body.append(probe);
+      const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+      probe.dispatchEvent(click);
+      probe.remove();
+      return click.defaultPrevented;
+    });
+    const box = JSON.stringify(await view.boundingBox());
+    const still = box === last;
+    last = box;
+    return handled && still;
+  }, { message: 'the backend handles a click and the button stays in its place', timeout: 10_000, intervals: [200] }).toBe(true);
+}
+
 /** What each frame of a page shows that is a page of the mini site. */
 export const readFrames = (page) => Promise.all(page.frames().map((frame) => frame.evaluate(() => {
   const debug = document.querySelector('#debug');

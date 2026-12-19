@@ -4,7 +4,7 @@
 import { about, checks, expect, test } from '../support/fixtures.js';
 import * as env from '../support/env.js';
 import { TOKEN_PARAMETER, openPreviewModule, previewFrame } from '../support/preview.js';
-import { VIEW, isLiveFrame, openWindow, readFrames, readShownPage } from '../support/windows.js';
+import { VIEW, expectViewReady, isLiveFrame, openWindow, readFrames, readShownPage } from '../support/windows.js';
 
 const HIDDEN = 9212;
 const NAVIGATION_PAGE = 9252;
@@ -57,7 +57,7 @@ test.describe('Cookie on both hosts', about('The cookie of the backend reaches t
   for (const [way, path] of Object.entries(buttons)) {
     test(`"View" opens the page: ${way}`, checks('Live, the window has the address of the page itself. In a workspace it is the workspace preview: both frames work with the cookie, the live frame shows no draft.', way), async () => {
       await backend.page.goto(env.backend + path);
-      await expect(moduleFrame().locator(VIEW).first()).toBeVisible();
+      await expectViewReady(moduleFrame().locator(VIEW).first());
       const shown = await openWindow(backend.context, () => moduleFrame().locator(VIEW).first().click(), !live);
       if (live) {
         expect(shown.address).toBe(`${env.site}/mini/pages/hidden`);

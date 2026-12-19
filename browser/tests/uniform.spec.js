@@ -11,7 +11,7 @@
 import { about, checks, expect, test } from '../support/fixtures.js';
 import * as env from '../support/env.js';
 import { TOKEN_PARAMETER, openPreviewModule } from '../support/preview.js';
-import { VIEW, openWindow, readShownPage } from '../support/windows.js';
+import { VIEW, expectViewReady, openWindow, readShownPage } from '../support/windows.js';
 
 const PAGES = [
   { name: 'hidden page', id: 9212, heading: 'Hidden', live: 'token' },
@@ -37,7 +37,7 @@ const moduleFrame = () => backend.page.frameLocator('#typo3-contentIframe');
 
 async function openModule(path) {
   await backend.page.goto(`${env.backend}${path}`);
-  await expect(moduleFrame().locator(VIEW).first()).toBeVisible();
+  await expectViewReady(moduleFrame().locator(VIEW).first());
 }
 
 const clickView = () => openWindow(backend.context, () => moduleFrame().locator(VIEW).first().click());

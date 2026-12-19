@@ -11,7 +11,7 @@
 import { about, checks, expect, test } from '../support/fixtures.js';
 import * as env from '../support/env.js';
 import { TOKEN_PARAMETER } from '../support/preview.js';
-import { VIEW, openWindow as openWindowOf } from '../support/windows.js';
+import { VIEW, expectViewReady, openWindow as openWindowOf } from '../support/windows.js';
 
 const HIDDEN = 9212;
 const RENAMED = 9232; // visible; renamed in the workspace to "Renamed (new title)"
@@ -33,7 +33,7 @@ const moduleFrame = () => backend.page.frameLocator('#typo3-contentIframe');
 
 async function openModule(path) {
   await backend.page.goto(`${env.backend}${path}`);
-  await expect(moduleFrame().locator(VIEW).first()).toBeVisible();
+  await expectViewReady(moduleFrame().locator(VIEW).first());
 }
 
 /** Clicks, waits for the new window and reads it, see openWindow() of support/windows.js. */

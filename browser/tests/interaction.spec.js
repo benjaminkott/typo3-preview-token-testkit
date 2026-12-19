@@ -278,6 +278,62 @@ test.describe('Forms', about('The forms of the hidden forms page (54), sent insi
     }
   });
 
+  for (const method of ['POST', 'GET']) {
+    // TYPO3 ignores utm_source in the address, so the page shows without a cHash
+    const field = 'utm_source';
+
+    /** Gives the submit button of the form #post a name and sends the form with `method`. */
+    const nameButton = () => previewFrame(page).evaluate(([get, name]) => {
+      const form = document.querySelector('#post');
+      form.querySelector('input[type=submit]').name = name;
+      if (!get) return;
+      form.method = 'get';
+      form.action = location.pathname;
+      for (const element of form.elements) element.disabled = element.type !== 'submit';
+    }, [method === 'GET', field]);
+
+    /** How often each request of the form has the value of the button and the token. */
+    const fieldsOf = (requests) => requests
+      .map((request) => `${new URL(request.url()).search.slice(1)}&${request.postData() ?? ''}`.split('&').map((pair) => pair.split('=')[0]))
+      .filter((names) => names.includes(field))
+      .map((names) => ({ button: names.filter((name) => name === field).length, token: names.filter((name) => name === TOKEN_PARAMETER).length }));
+
+    test(`double click on the submit button, ${method}: each field once`, checks(`A double click on a submit button with a name sends a ${method} form. Each request has the value of the button and the token once, as without a double click, and the frame shows the answer.`), async ({ backendUser }) => {
+      await nameButton();
+      const documents = recordDocuments(backendUser.context);
+      try {
+        await previewFrame(page).locator('#post input[type=submit]').dblclick();
+        await expect.poll(() => documents.requests.length, { message: 'the form is sent' }).toBeGreaterThan(0);
+        // The second click of the double click comes with its own token
+        await page.waitForTimeout(1000);
+        const sent = fieldsOf(documents.requests);
+        expect(sent).toEqual(sent.map(() => ({ button: 1, token: 1 })));
+        expect(sent.length).toBeGreaterThan(0);
+      } finally {
+        documents.stop();
+      }
+      await expectShownWithToken(FORMS);
+    });
+
+    test(`${method} form sent twice while the page stays: each field once`, checks(`The answer to a ${method} form is 204, so the page stays in the frame, as with a download. The editor sends the form again: the second request has the value of the button and the token once too.`), async ({ backendUser }) => {
+      await nameButton();
+      const isAnswer = (url) => url.origin === site && url.searchParams.has(TOKEN_PARAMETER);
+      const noContent = (route) => route.fulfill({ status: 204 });
+      const documents = recordDocuments(backendUser.context);
+      await backendUser.context.route(isAnswer, noContent);
+      try {
+        for (const times of [1, 2]) {
+          await previewFrame(page).locator('#post input[type=submit]').click();
+          await expect.poll(() => fieldsOf(documents.requests).length, { message: `the form is sent, time ${times}` }).toBe(times);
+          await page.waitForTimeout(300);
+        }
+        expect(fieldsOf(documents.requests)).toEqual([{ button: 1, token: 1 }, { button: 1, token: 1 }]);
+      } finally {
+        documents.stop();
+        await backendUser.context.unroute(isAnswer, noContent);
+      }
+    });
+  }
   test('double click on the submit button: no more requests than without a token', checks('A double click sends the POST form at most as often as on the host of the backend, where the page has no script of the preview.'), async ({ backendUser }) => {
     const numbers = {};
     for (const [host, pageId] of [['with a token', FORMS_PAGE], ['with the cookie', FORMS_PAGE + 100]]) {

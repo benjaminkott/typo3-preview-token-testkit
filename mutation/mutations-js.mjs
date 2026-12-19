@@ -23,4 +23,6 @@ export const MUTATIONS = [
   { name: "page: address readable for any window", file: NAVIGATION, from: "address: window.location.href }, this.backendOrigin)", to: "address: window.location.href }, '*')" },
   { name: "page: opens the live page if the backend does not answer", file: NAVIGATION, from: "return result.href;", to: "return address.href;" },
   { name: "page: form for another origin asks for a token", file: NAVIGATION, from: "action.origin === window.location.origin ?", to: "action.origin !== 'never' ?" },
+  { name: "page: a replaced navigation opens as well", file: NAVIGATION, from: "if (navigation === this.latestNavigation) {", to: "if (navigation > 0) {" },
+  { name: "page: fields of the last submit stay in the form", file: NAVIGATION, from: "form.childElementCount > fieldsOfPage)", to: "form.childElementCount > fieldsOfPage + 1000)" },
 ];
