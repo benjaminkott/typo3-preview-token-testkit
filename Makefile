@@ -6,6 +6,7 @@
 #   RERUN     checkouts of CORES that make versions runs again although results/ has a run of them, or "all"
 #   VARIANT   hosts and settings: cross-site, cross-site-fe-none, cross-site-be-lax, cross-site-be-none, cookie-name,
 #             cookie-domain or cookie-domain-sys; see README, "Variants"
+#   ENGINE    firefox or webkit instead of chromium; make setup ENGINES="chromium firefox webkit" installs them
 #   GREP      only tests whose title matches
 #   PROJECT   only one project: guards, admin-live or editor-workspace
 #   ARGS      more options for "playwright test", e.g. ARGS=--headed
@@ -20,6 +21,8 @@
 
 SHELL := /bin/bash
 export VARIANT
+export ENGINE
+export ENGINES
 .DEFAULT_GOAL := help
 .PHONY: help setup deploy test playwright versions compare report show clean mutation
 
@@ -33,7 +36,7 @@ PLAYWRIGHT_ARGS = $(if $(HEADED),--headed) $(if $(GREP),--grep "$(GREP)") $(if $
 help: ## List the targets
 	@sed -n 's/^\([a-z-]*\):.*## \(.*\)/  make \1\t\2/p' $(MAKEFILE_LIST) | expand -t 22
 	@echo
-	@sed -n '3,19p' $(MAKEFILE_LIST) | sed 's/^# \{0,1\}/  /'
+	@sed -n '3,20p' $(MAKEFILE_LIST) | sed 's/^# \{0,1\}/  /'
 
 setup: ## Link the core checkout CORE and build the test instance
 	@lib/setup.sh "$(CORE)"

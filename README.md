@@ -27,9 +27,10 @@ checkout changed or to link another one.
 
 Backend: `https://typo3-preview-token-testkit.ddev.site/typo3/`, users
 `admin`, `editor`, `workspace-editor`, `mount-editor` (only the page
-"Pages" and the pages below it) and `english-editor` (no right to
-German), password `#Password1`. The password is for a local instance
-only; do not build the site anywhere others can reach.
+"Pages" and the pages below it), `english-editor` (no right to German),
+`locked-editor` (a test changes its record) and `no-workspace-editor`
+(no right to any workspace), password `#Password1`. The password is for
+a local instance only; do not build the site anywhere others can reach.
 
 To remove everything: `ddev delete --omit-snapshot --yes`, then
 `rm -rf build`.
@@ -68,7 +69,11 @@ fixed uids, so each build gives the same result:
   the backend cookie does not reach, so a preview needs a token;
 - page tree 9300 on the host of the backend, previewed with the cookie.
 
-Both have the same pages below `/mini/`: hidden, scheduled, expired and
+A third website with three pages (page tree 9400) is on
+`other.preview-token-kit.test`, which exists only inside the containers.
+Only `admin` may see it.
+
+The first two have the same pages below `/mini/`: hidden, scheduled, expired and
 restricted pages and content, workspace changes, translations,
 redirects, links, Extbase forms, the form framework, felogin,
 indexed_search, and a page that tries 21 ways to write. Each page shows
@@ -78,14 +83,24 @@ the tests read the same data from `script#debug`.
 The build ends with a checksum. Two instances with the same checksum
 have the same site.
 
+Some tests need other settings for single requests: a locked backend, a
+Content Security Policy or a database without the table for the tokens.
+They send a cookie for that, see `lib/request-settings.php`, so the
+tests that run at the same time keep the normal settings.
+
 ## The tests
 
 | File | What it checks |
 |---|---|
-| `browser/tests/guards.spec.js` | attacks on the token: used twice, wrong values, other addresses and pages, outside the frame, forged requests, foreign websites, messages between windows, the end of the session; the message of each denial; a public page without access of the editor, shown as to a visitor; and that a token can only read |
+| `browser/tests/guards.spec.js` | attacks on the token: used twice, wrong values, other addresses and pages, outside the frame, forged requests, foreign websites, messages between windows, the end of the session; the message of each denial; a public page without access of the editor, shown as to a visitor; and that a token can only read, live and in a workspace |
+| `browser/tests/instance.spec.js` | the installation changes after the token was issued: the backend is locked, the user is disabled, expired, deleted or without its group; the table for the tokens is missing; the table contains no secret in plain text |
+| `browser/tests/other-site.spec.js` | a page of another website of the installation, and a preview that an event listener sends to a foreign host |
+| `browser/tests/simulation.spec.js` | the simulated date and frontend user group stay on the next page in the frame, and the page cannot choose them |
+| `browser/tests/csp.spec.js` | the next page in the frame on a site with a policy that allows only scripts with a nonce |
+| `browser/tests/workspace-actions.spec.js` | the frame of the workspace preview after "Discard" and "Publish" |
 | `browser/tests/uniform.spec.js` | five ways into the preview (Preview module, its "View" button, page module, list module, context menu) show five kinds of pages by the same means |
 | `browser/tests/backend-buttons.spec.js` | every "View" button opens a hidden page with a token |
-| `browser/tests/interaction.spec.js` | the next page in the frame: links, forms, scripts, redirects, back, reload, double clicks, felogin, indexed_search; and the message in the frame when the backend gives no token or the limit is reached |
+| `browser/tests/interaction.spec.js` | the next page in the frame: links, forms, scripts, redirects, back, reload, double clicks, felogin, a form with a session, indexed_search; and the message in the frame when the backend gives no token or the limit is reached |
 | `browser/tests/foreign.spec.js` | attacks of a foreign website and of a page on the token site on a logged-in editor: open or frame the preview page, ask for a token with `fetch()` or a message |
 | `browser/tests/settings.spec.js` | the hosts and the cookie are those of the variant |
 | `browser/tests/cookie-domain.spec.js` | only with a cookie for both hosts: each way shows a hidden page without a token |
@@ -180,6 +195,16 @@ help. With the default `lax`, the session of the frontend user would be
 lost as well. The preview does not change this; it is the same for each
 cross-site frame.
 
+## Other browsers
+
+The tests run in Chromium. For Firefox or WebKit, install the browsers
+once and name one:
+
+```bash
+make setup CORE=../typo3-core ENGINES="chromium firefox webkit"
+make test ENGINE=firefox
+```
+
 ## Troubleshooting
 
 - A redirect takes 10 seconds: a webhook for `typo3/redirect-was-hit`
@@ -214,17 +239,6 @@ Not run again for these patch sets. The state before (PS 32, 11, 14 and
 The browser tests do not cover:
 
 - "This preview is not available." from the Preview module itself and
-  from the workspace preview itself: a backend user without any workspace
-  cannot open the module;
-- `PreviewFrame.reload()`, which the workspace preview calls after
-  workspace actions;
-- the end of the limit of 20 tokens after a minute;
-- the preview while the database has no table for the tokens, and an
-  address on a foreign host that an event listener sets. Functional tests
-  of the core cover both;
-- a page of another site of the installation that the user may not see;
-- the questions to the security voters in a workspace on a page that the
-  user may preview;
-- how many requests a double click on a submit button sends;
-- a form that keeps its values in the session of the frontend user, on a
-  cross-site token site.
+  from the workspace preview itself. Only a backend user without any
+  workspace would get it, and the backend opens neither for such a user.
+  A test checks that the token route refuses this user.

@@ -14,6 +14,7 @@ failed=0
 # Runs of a variant do not stand for the default one, see run_key()
 variant_argument=()
 [ "$VARIANT" = default ] || variant_argument=("VARIANT=$VARIANT")
+[ "$ENGINE" = chromium ] || variant_argument+=("ENGINE=$ENGINE")
 
 new_results() {
   if [ ! -L "$KIT/core" ]; then

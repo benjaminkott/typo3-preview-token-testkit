@@ -9,6 +9,8 @@ export BACKEND_HOST=$PROJECT.ddev.site
 export TOKEN_HOST=site-b.$PROJECT.ddev.site
 # The token site on another registrable domain (.ddev/docker-compose.hosts.yaml), only inside the containers
 FOREIGN_HOST=site.preview-token-kit.test
+# A second website of the installation, which only the administrator may see, also only inside the containers
+export OTHER_HOST=other.preview-token-kit.test
 # A variant changes the host of the token site or the settings in lib/variants/<variant>.php. deploy() applies it,
 # and after make test the default is built again.
 export VARIANT=${VARIANT:-default}
@@ -19,6 +21,13 @@ case "$VARIANT" in
 esac
 export BACKEND_URL=https://$BACKEND_HOST
 export TOKEN_SITE_URL=https://$TOKEN_HOST
+export OTHER_SITE_URL=https://$OTHER_HOST
+# The browser of the tests: chromium, firefox or webkit. make setup installs those in ENGINES.
+export ENGINE=${ENGINE:-chromium}
+case "$ENGINE" in
+  chromium | firefox | webkit) ;;
+  *) echo "Unknown ENGINE $ENGINE, see make help" >&2; exit 2 ;;
+esac
 # results/ in the browser (.ddev/apache/results.conf)
 export RESULTS_URL=https://results.$PROJECT.ddev.site
 # npx prints notices of npm on each call otherwise
@@ -31,7 +40,7 @@ step() {
 # Node.js, npm and npx run in the web container of DDEV, in its Node.js version (.ddev/config.yaml), not in
 # one installed on the host. make setup mounts this folder there at the same path as on the host, so paths and
 # the current folder stay the same. Only the variables below go into the container.
-NODE_VARIABLES=(VARIANT BACKEND_URL TOKEN_SITE_URL MINI_PASSWORD RUN_LABEL REPORT_DIR WORKERS SLOWMO npm_config_loglevel
+NODE_VARIABLES=(VARIANT ENGINE BACKEND_URL TOKEN_SITE_URL OTHER_SITE_URL MINI_PASSWORD RUN_LABEL REPORT_DIR WORKERS SLOWMO npm_config_loglevel
   PLAYWRIGHT_HTML_OUTPUT_DIR PLAYWRIGHT_HTML_OPEN)
 in_ddev() {
   local variables=() name
@@ -47,8 +56,8 @@ npx() { in_ddev npx "$@"; }
 # The state of the tests: a hash over what decides a result: the tests, the fixtures and helpers they use, the
 # Playwright version and the test extension, which builds the mini site. Not over the reporter, the run label or
 # the ways, which only name things. run.json keeps it, so a run fits a core only with the same tests.
-TEST_FILES=(browser/tests browser/support/{fixtures,preview,windows,denial,env}.js
-  browser/package-lock.json extension lib/variants)
+TEST_FILES=(browser/tests browser/support/{fixtures,preview,windows,denial,env,visitor,instance,shown}.js
+  browser/package-lock.json extension lib/variants lib/request-settings.php)
 tests_hash() {
   (cd "$KIT" && find "${TEST_FILES[@]}" -type f -not -path '*/node_modules/*' -print0 | sort -z | xargs -0 sha256sum \
     | sha256sum | cut -c1-12)
@@ -94,6 +103,8 @@ deploy() {
   write_settings &&
     write_site mini-token 9200 "$TOKEN_HOST" &&
     write_site mini-cookie 9300 "$BACKEND_HOST" &&
+    write_site mini-other 9400 "$OTHER_HOST" &&
+    empty_database &&
     typo3 cache:flush &&
     typo3 extension:setup -q &&
     typo3 preview:minisite "$@" &&
@@ -101,10 +112,15 @@ deploy() {
     wait_until_ready
 }
 
+# A database without tables for the test of a missing table, see lib/request-settings.php
+empty_database() {
+  (cd "$KIT" && ddev mysql -e "CREATE DATABASE IF NOT EXISTS kit_empty; GRANT ALL ON kit_empty.* TO 'db'@'%'")
+}
+
 # The settings of the test instance, with those of the variant
 write_settings() {
   local system=$KIT/build/config/system settings=$KIT/lib/variants/$VARIANT.php hosts
-  hosts=$(echo "$BACKEND_HOST|site-b.$PROJECT.ddev.site|$FOREIGN_HOST" | sed 's/[.]/\\./g')
+  hosts=$(echo "$BACKEND_HOST|site-b.$PROJECT.ddev.site|$FOREIGN_HOST|$OTHER_HOST" | sed 's/[.]/\\./g')
   cat > "$system/additional.php" <<PHP
 <?php
 
@@ -115,6 +131,7 @@ declare(strict_types=1);
 \$GLOBALS['TYPO3_CONF_VARS']['SYS']['trustedHostsPattern'] = '$hosts';
 \$GLOBALS['TYPO3_CONF_VARS']['SYS']['displayErrors'] = 1;
 \$GLOBALS['TYPO3_CONF_VARS']['SYS']['devIPmask'] = '*';
+require dirname(__DIR__, 3) . '/lib/request-settings.php';
 PHP
   if [ -f "$settings" ]; then
     sed "s/@BACKEND_HOST@/$BACKEND_HOST/" "$settings" | tail -n +2 >> "$system/additional.php"

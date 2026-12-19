@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Bk2k\PreviewTokenForms\Command;
 
+use Bk2k\PreviewTokenForms\Controller\TargetsController;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -31,9 +32,12 @@ final class BuildMiniSiteCommand extends Command
 {
     public const TOKEN = 9200;
     public const COOKIE = 9300;
+    // A website that only the administrator may see
+    public const OTHER = 9400;
     public const PAGE_PAGES = 10;
     public const PAGE_HIDDEN = 12;
     public const PAGE_SHORTCUT = 19;
+    public const PAGE_FOREIGN_HOST = 22;
     public const PAGE_NAVIGATION_VISIBLE = 51;
     public const PAGE_NAVIGATION_HIDDEN = 52;
     public const PAGE_GUARD_TARGET = 91;
@@ -46,10 +50,12 @@ final class BuildMiniSiteCommand extends Command
     private const MOUNT_GROUP = 9201;
     // Same rights as GROUP, but only for English
     private const ENGLISH_GROUP = 9202;
+    // Same rights as GROUP, but neither the live workspace nor the workspace of the mini site
+    private const NO_WORKSPACE_GROUP = 9203;
     private const PASSWORD = '#Password1';
     // The workspace is stored with the user, so the tests in the workspace get an editor of their own and can run
-    // at the same time as the tests in live
-    private const USERS = ['admin', 'editor', 'workspace-editor', 'mount-editor', 'english-editor'];
+    // at the same time as the tests in live. A test changes the record of locked-editor, so nobody else uses it.
+    private const USERS = ['admin', 'editor', 'workspace-editor', 'mount-editor', 'english-editor', 'locked-editor', 'no-workspace-editor'];
     private const FRONTEND_USER = 'member';
     private const IMAGE = 'preview-mini-site.png';
 
@@ -70,7 +76,7 @@ final class BuildMiniSiteCommand extends Command
     {
         Bootstrap::initializeBackendAuthentication();
         $titles = [self::TOKEN => 'Mini site (own host, token)', self::COOKIE => 'Mini site (backend host, cookie)'];
-        foreach (array_keys($titles) as $root) {
+        foreach ([...array_keys($titles), self::OTHER] as $root) {
             $this->remove($root);
         }
         $this->resetAutoIncrement();
@@ -85,7 +91,8 @@ final class BuildMiniSiteCommand extends Command
             $this->changeInWorkspace($root);
             $this->useWorkspace(0);
         }
-        $output->writeln('Users: admin, editor, workspace-editor, mount-editor and english-editor, password ' . self::PASSWORD . ', workspace "Mini site" (' . self::WORKSPACE . ')');
+        $this->buildOtherSite();
+        $output->writeln('Users: ' . implode(', ', self::USERS) . ', password ' . self::PASSWORD . ', workspace "Mini site" (' . self::WORKSPACE . ')');
         $output->writeln('Checksum: ' . $this->checksum($input->getOption('checksum-data')));
         if ($this->hasWebhookForRedirects()) {
             $output->writeln('<comment>Warning: a webhook for typo3/redirect-was-hit is active. It is sent during the request, so each redirect waits for it, and the redirects of the mini site may be too slow for the probes.</comment>');
@@ -122,6 +129,7 @@ final class BuildMiniSiteCommand extends Command
             self::GROUP => ['title' => 'Mini site editors', 'db_mountpoints' => self::TOKEN . ',' . self::COOKIE],
             self::MOUNT_GROUP => ['title' => 'Mini site editors of the pages', 'db_mountpoints' => (string)(self::TOKEN + self::PAGE_PAGES)],
             self::ENGLISH_GROUP => ['title' => 'Mini site editors of the English pages', 'db_mountpoints' => self::TOKEN . ',' . self::COOKIE, 'allowed_languages' => '0'],
+            self::NO_WORKSPACE_GROUP => ['title' => 'Mini site editors without a workspace', 'db_mountpoints' => self::TOKEN . ',' . self::COOKIE, 'workspace_perms' => 0],
         ];
         foreach ($groups as $uid => $fields) {
             $this->data('be_groups', $uid, $fields + ['pid' => 0,
@@ -129,8 +137,8 @@ final class BuildMiniSiteCommand extends Command
                 'allowed_languages' => '0,1', 'explicit_allowdeny' => 'tt_content:CType:text', 'workspace_perms' => 1, 'pagetypes_select' => '1,4']);
         }
         $this->data('be_users', self::GROUP, ['pid' => 0, 'username' => self::USERS[0], 'password' => self::PASSWORD, 'disable' => 0, 'admin' => 1]);
-        foreach ([1 => self::GROUP, 2 => self::GROUP, 3 => self::MOUNT_GROUP, 4 => self::ENGLISH_GROUP] as $index => $group) {
-            $this->data('be_users', self::GROUP + $index, ['pid' => 0, 'username' => self::USERS[$index], 'password' => self::PASSWORD, 'disable' => 0, 'admin' => 0, 'usergroup' => (string)$group, 'options' => 3, 'workspace_perms' => 1]);
+        foreach ([1 => self::GROUP, 2 => self::GROUP, 3 => self::MOUNT_GROUP, 4 => self::ENGLISH_GROUP, 5 => self::GROUP, 6 => self::NO_WORKSPACE_GROUP] as $index => $group) {
+            $this->data('be_users', self::GROUP + $index, ['pid' => 0, 'username' => self::USERS[$index], 'password' => self::PASSWORD, 'disable' => 0, 'admin' => 0, 'usergroup' => (string)$group, 'options' => 3, 'workspace_perms' => $group === self::NO_WORKSPACE_GROUP ? 0 : 1]);
         }
         $this->data('sys_workspace', self::WORKSPACE, ['pid' => 0, 'title' => 'Mini site', 'adminusers' => 'be_users_' . self::GROUP, 'members' => 'be_groups_' . self::GROUP . ',be_groups_' . self::MOUNT_GROUP]);
     }
@@ -155,6 +163,8 @@ final class BuildMiniSiteCommand extends Command
             20 => [10, ['title' => 'Hide at login', 'fe_group' => '-1']],
             // "View" in the edit form saves the page first, so no other test may use it
             21 => [10, ['title' => 'Hidden for the edit form', 'hidden' => 1]],
+            // PreviewOnForeignHost sends the preview of this page to another host
+            22 => [10, ['title' => 'Preview on a foreign host', 'hidden' => 1, 'nav_hide' => 1]],
             30 => [0, ['title' => 'Workspace']],
             31 => [30, ['title' => 'Unchanged']],
             32 => [30, ['title' => 'Renamed']],
@@ -162,6 +172,8 @@ final class BuildMiniSiteCommand extends Command
             34 => [30, ['title' => 'Shown in workspace', 'hidden' => 1]],
             35 => [30, ['title' => 'Deleted in workspace']],
             36 => [30, ['title' => 'Moved in workspace']],
+            // Tests discard and publish the changes of this page, so it is in no menu and no other test uses it
+            37 => [30, ['title' => 'Workspace actions', 'nav_hide' => 1]],
             40 => [0, ['title' => 'Content']],
             41 => [40, ['title' => 'Content visible page']],
             42 => [40, ['title' => 'Content hidden page', 'hidden' => 1]],
@@ -184,6 +196,13 @@ final class BuildMiniSiteCommand extends Command
             71 => [70, ['title' => 'Login hidden page', 'hidden' => 1]],
             72 => [70, ['title' => 'Search visible page']],
             73 => [70, ['title' => 'Search hidden page', 'hidden' => 1]],
+            74 => [70, ['title' => 'Session hidden page', 'hidden' => 1]],
+            80 => [0, ['title' => 'Simulation']],
+            81 => [80, ['title' => 'Group page one', 'fe_group' => (string)self::GROUP]],
+            82 => [80, ['title' => 'Group page two', 'fe_group' => (string)self::GROUP]],
+            83 => [80, ['title' => 'Scheduled page one', 'starttime' => $future]],
+            84 => [80, ['title' => 'Scheduled page two', 'starttime' => $future]],
+            85 => [80, ['title' => 'Targets hidden page', 'hidden' => 1]],
             90 => [0, ['title' => 'Storage', 'doktype' => 254]],
             91 => [90, ['title' => 'Target of the attempts to write', 'doktype' => 254]],
         ];
@@ -217,7 +236,7 @@ final class BuildMiniSiteCommand extends Command
                 $this->text($root + $offset, 'Element ' . $name, 'Live text', ['hidden' => $name === 'to show' ? 1 : 0]);
             }
         }
-        foreach ([51 => ['navigation'], 52 => ['navigation'], 53 => ['forms', 'search'], 54 => ['forms', 'search'], 55 => ['guards'], 56 => ['guards']] as $offset => $plugins) {
+        foreach ([51 => ['navigation'], 52 => ['navigation'], 53 => ['forms', 'search'], 54 => ['forms', 'search'], 55 => ['guards'], 56 => ['guards'], 74 => ['session'], 81 => ['targets'], 82 => ['targets'], 83 => ['targets'], 84 => ['targets'], 85 => ['targets']] as $offset => $plugins) {
             foreach ($plugins as $plugin) {
                 $this->text($root + $offset, 'Plugin ' . $plugin, fields: ['CType' => 'previewtokenforms_' . $plugin]);
             }
@@ -246,10 +265,26 @@ final class BuildMiniSiteCommand extends Command
         }
         $site = $this->siteFinder->getSiteByRootPageId($root);
         // The core finds no address for t3://page and a hidden page, neither with a token nor with the cookie
-        foreach (['redirect-to-hidden' => $site->getBase() . 'pages/hidden', 'redirect-to-visible' => 't3://page?uid=' . ($root + 11)] as $source => $target) {
+        $redirects = ['redirect-to-visible' => 't3://page?uid=' . ($root + 11), 'redirect-to-other-site' => $this->siteFinder->getSiteByRootPageId(self::OTHER)->getBase() . 'hidden-page-of-the-other-site'];
+        foreach (TargetsController::PATHS as $name => $path) {
+            $redirects['redirect-to-' . $name] = $site->getBase() . $path;
+        }
+        foreach ($redirects as $source => $target) {
             $this->data('sys_redirect', null, ['pid' => 0, 'source_host' => $site->getBase()->getHost(), 'source_path' => '/mini/' . $source, 'target' => $target, 'target_statuscode' => 307]);
         }
-        $this->text($root + 58, 'Text of ' . $pages[58][1]['title'], 'Live text');
+        foreach ([58, 37, 81, 82, 83, 84] as $offset) {
+            $this->text($root + $offset, 'Text of ' . $pages[$offset][1]['title'], 'Live text');
+        }
+    }
+
+    private function buildOtherSite(): void
+    {
+        $this->nextContent = self::OTHER * 100;
+        $this->useWorkspace(0);
+        foreach ([['title' => 'Other site', 'is_siteroot' => 1, 'slug' => '/'], ['title' => 'Visible page of the other site'], ['title' => 'Hidden page of the other site', 'hidden' => 1]] as $offset => $fields) {
+            $this->data('pages', self::OTHER + $offset, $fields + ['pid' => $offset === 0 ? 0 : ($offset === 1 ? self::OTHER : -(self::OTHER + 1)), 'doktype' => 1, 'hidden' => 0, 'perms_everybody' => 31]);
+            $this->text(self::OTHER + $offset, 'Text of ' . $fields['title'], 'Live text');
+        }
     }
 
     private function changeInWorkspace(int $root): void
@@ -372,8 +407,8 @@ final class BuildMiniSiteCommand extends Command
             foreach (['fe_groups', 'sys_workspace'] as $table) {
                 $connection->executeStatement('DELETE FROM ' . $table . ' WHERE uid = ' . $root);
             }
-            $connection->executeStatement('DELETE FROM be_groups WHERE uid IN (' . implode(', ', [self::GROUP, self::MOUNT_GROUP, self::ENGLISH_GROUP]) . ')');
-            $connection->executeStatement('DELETE FROM be_users WHERE uid BETWEEN ' . $root . ' AND ' . ($root + 4));
+            $connection->executeStatement('DELETE FROM be_groups WHERE uid IN (' . implode(', ', [self::GROUP, self::MOUNT_GROUP, self::ENGLISH_GROUP, self::NO_WORKSPACE_GROUP]) . ')');
+            $connection->executeStatement('DELETE FROM be_users WHERE uid BETWEEN ' . $root . ' AND ' . ($root + 6));
         }
     }
 
@@ -446,7 +481,7 @@ final class BuildMiniSiteCommand extends Command
             'tt_content' => 'uid, pid, sorting, CType, colPos, header, bodytext, pi_flexform, hidden, starttime, endtime, fe_group, image, imagewidth, sys_language_uid, l18n_parent, deleted, t3ver_oid, t3ver_wsid, t3ver_state, t3ver_stage',
             'sys_file_reference' => 'pid, uid_foreign, tablenames, fieldname, crop, deleted, t3ver_oid, t3ver_wsid, t3ver_state',
         ];
-        $between = ' BETWEEN ' . self::TOKEN . ' AND ' . (self::COOKIE + 99);
+        $between = ' BETWEEN ' . self::TOKEN . ' AND ' . (self::OTHER + 99);
         $pages = $connection->executeQuery('SELECT ' . $fields['pages'] . ' FROM pages WHERE uid' . $between . ' OR pid' . $between . ' OR l10n_parent' . $between . ' OR t3ver_oid' . $between . ' ORDER BY uid')->fetchAllAssociative();
         $list = implode(',', array_column($pages, 'uid'));
         $rows = [];
@@ -465,7 +500,7 @@ final class BuildMiniSiteCommand extends Command
         unset($row);
         array_push($rows, ...$connection->executeQuery('SELECT source_host, source_path, target, target_statuscode FROM sys_redirect WHERE source_path LIKE ' . $connection->quote('/mini/%') . ' ORDER BY uid')->fetchAllAssociative());
         $hosts = [];
-        foreach ([self::TOKEN => '@TOKEN_HOST@', self::COOKIE => '@BACKEND_HOST@'] as $root => $placeholder) {
+        foreach ([self::TOKEN => '@TOKEN_HOST@', self::COOKIE => '@BACKEND_HOST@', self::OTHER => '@OTHER_HOST@'] as $root => $placeholder) {
             $hosts[$this->siteFinder->getSiteByRootPageId($root)->getBase()->getHost()] = $placeholder;
         }
         $lines = array_map(static fn(array $row): string => strtr(json_encode($row, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES), $hosts), $rows);

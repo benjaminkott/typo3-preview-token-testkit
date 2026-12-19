@@ -61,15 +61,17 @@ services:
         source: $KIT
         target: $KIT$X11
 YAML
-# Chromium of the Playwright version in browser/package.json, with the system packages it needs, in the image
+# The browsers (ENGINES) of the Playwright version in browser/package.json, with the system packages they need,
+# in the image
+ENGINES=${ENGINES:-chromium}
 PLAYWRIGHT=$(sed -n 's/.*"@playwright\/test": *"\([0-9.]*\)".*/\1/p' "$KIT/browser/package.json")
 cat > "$KIT/.ddev/web-build/Dockerfile.playwright" <<DOCKERFILE
 # Written by make setup
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
-RUN npx --yes playwright@$PLAYWRIGHT install --with-deps chromium && chmod -R a+rX /opt/ms-playwright
+RUN npx --yes playwright@$PLAYWRIGHT install --with-deps $ENGINES && chmod -R a+rX /opt/ms-playwright
 DOCKERFILE
-# The output stays visible: the first start downloads the images and Chromium, which takes minutes
-step "Starting DDEV with PHP $PHP and Playwright $PLAYWRIGHT"
+# The output stays visible: the first start downloads the images and the browsers, which takes minutes
+step "Starting DDEV with PHP $PHP and Playwright $PLAYWRIGHT ($ENGINES)"
 (cd "$KIT" && ddev restart)
 
 # 3. The packages: the system extensions of core/, the others in the versions of its composer.lock.
@@ -96,6 +98,6 @@ deploy | grep -E 'Checksum|Warning'
 step "npm install"
 (cd "$KIT/browser" && npm install --no-audit --no-fund)
 
-echo "Done. Backend: $BACKEND_URL/typo3/, user admin, editor, workspace-editor, mount-editor or english-editor, password #Password1"
+echo "Done. Backend: $BACKEND_URL/typo3/, user admin, editor, workspace-editor, mount-editor, english-editor, locked-editor or no-workspace-editor, password #Password1"
 echo "Results: $RESULTS_URL/"
 echo "Next: make test"

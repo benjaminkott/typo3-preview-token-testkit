@@ -1,0 +1,15 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
+<p>Ways to pages with and without a simulated date or frontend user group, in plain HTML.</p>
+<ul>
+<f:for each="{targets}" as="target">
+<li>
+    <a href="{target.address}" id="link-{target.name}">Link to {target.name}</a>
+    <a href="{target.redirect}" id="redirect-{target.name}">Redirect to {target.name}</a>
+    <form id="get-{target.name}" action="{target.address}" method="get"><input type="text" name="tx_previewtokenforms_search[name]" value="Ada"><input type="submit" value="GET"></form>
+    <form id="post-{target.name}" action="{target.address}" method="post"><input type="text" name="name" value="Ada"><input type="submit" value="POST"></form>
+</li>
+</f:for>
+<li><a href="{ownGroup}" id="own-group">Link with a frontend user group in its address</a></li>
+<li><a href="{ownDate}" id="own-date">Link with a date in its address</a></li>
+</ul>
+</html>

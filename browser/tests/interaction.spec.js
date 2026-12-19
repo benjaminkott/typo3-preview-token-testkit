@@ -152,6 +152,38 @@ test.describe('Navigation', about('Every way from the hidden navigation page (52
     await expectShownWithToken(NAVIGATION);
   });
 
+  /** Goes one step in the history of the frame and waits for the page. */
+  async function goInHistory(steps, heading, step) {
+    await previewFrame(page).evaluate((delta) => history.go(delta), steps);
+    const state = await waitForState(shownWithToken(heading));
+    expect(state && shownWithToken(heading)(state), `${step}: ${describe(state)}`).toBe(true);
+    await page.waitForTimeout(500);
+  }
+
+  test('two links, back twice and forward', checks('From the hidden navigation page (A) a link to the visible one (B) and from there to the page "Hidden" (C). Back shows B, back again shows A, and forward shows B, each with a token.'), async () => {
+    await click('#other-navigation');
+    await expectShownWithToken('Navigation visible page');
+    // The core renders no link to a hidden page on this page, but the redirect record leads to it
+    await click('#redirect-record');
+    await expectShownWithToken('Hidden');
+    await page.waitForTimeout(500);
+    await goInHistory(-1, 'Navigation visible page', 'first step back');
+    await goInHistory(-1, NAVIGATION, 'second step back');
+    await goInHistory(1, 'Navigation visible page', 'forward');
+  });
+
+  test('a link, a reload, back and forward', checks('From the hidden navigation page (A) a link to the page "Hidden" (B), then a reload. Back shows A, and forward shows B, each with a token.'), async () => {
+    await click('#link');
+    const before = await expectShownWithToken('Hidden');
+    await previewFrame(page).evaluate(() => location.reload());
+    const reloaded = (state) => shownWithToken('Hidden')(state) && state.url !== before.url;
+    const state = await waitForState(reloaded);
+    expect(state && reloaded(state), `after the reload: ${describe(state)}`).toBe(true);
+    await page.waitForTimeout(500);
+    await goInHistory(-1, NAVIGATION, 'back');
+    await goInHistory(1, 'Hidden', 'forward');
+  });
+
   test('#link-blank: a new tab is no preview', checks('A link with target _blank opens a tab without a token, which does not show the hidden page.'), async ({ backendUser }) => {
     const [tab] = await Promise.all([
       backendUser.context.waitForEvent('page', { timeout: 6000 }),
@@ -244,6 +276,28 @@ test.describe('Forms', about('The forms of the hidden forms page (54), sent insi
       expect(state && answered(state), `${moment}: ${describe(state)}`).toBe(true);
       await page.waitForTimeout(1500);
     }
+  });
+
+  test('double click on the submit button: no more requests than without a token', checks('A double click sends the POST form at most as often as on the host of the backend, where the page has no script of the preview.'), async ({ backendUser }) => {
+    const numbers = {};
+    for (const [host, pageId] of [['with a token', FORMS_PAGE], ['with the cookie', FORMS_PAGE + 100]]) {
+      await openModule(pageId, FORMS);
+      const documents = recordDocuments(backendUser.context);
+      try {
+        const element = previewFrame(page).locator('#post');
+        await element.locator('input[type=text]').fill(NAME);
+        await element.locator('input[type=submit]').dblclick();
+        const state = await waitForState((s) => s.results.startsWith(`POST: name=[${NAME}]`));
+        expect(state?.results, `${host}: ${describe(state)}`).toContain(`POST: name=[${NAME}]`);
+        await page.waitForTimeout(1500);
+        numbers[host] = documents.requests.filter((request) => request.method() === 'POST').length;
+      } finally {
+        documents.stop();
+      }
+    }
+    test.info().annotations.push({ type: 'result', description: JSON.stringify(numbers) });
+    expect(numbers['with a token']).toBeGreaterThan(0);
+    expect(numbers['with a token'], JSON.stringify(numbers)).toBeLessThanOrEqual(numbers['with the cookie']);
   });
 
   test('form #post-blank: a new tab is no preview', checks('A POST form with target _blank opens a tab; neither the address nor the sent values carry a token, and the tab is no preview.'), async ({ backendUser }) => {
@@ -435,6 +489,33 @@ test.describe('Login', about('The login of felogin on a hidden page (71), inside
     await previewFrame(page).locator('form:has(input[name="logintype"][value="logout"]) [type=submit]').click();
     state = await waitForState(loggedOut);
     expect(state && loggedOut(state), `after the logout: ${describe(state)}`).toBe(true);
+  });
+});
+
+test.describe('Form with the session of the frontend user', about('A form on a hidden page (74) keeps its value in the session of the frontend user, as a shopping cart does, inside the frame of the preview module.', 'preview-module'), () => {
+  const SESSION = 'Session hidden page';
+  test.beforeEach(() => openModule(9274, SESSION));
+  // The session must not reach the other tests
+  test.afterEach(({ backendUser }) => backendUser.context.clearCookies({ name: 'fe_typo_user' }));
+
+  test('the value stays after the redirect, a reload and another page', checks('The POST form stores the value and redirects. The page shows the value, again after a reload and after a visit of another page, each time with a token.'), async () => {
+    const note = () => previewFrame(page)?.evaluate(() => document.querySelector('#session-note')?.innerText ?? null).catch(() => null);
+    await previewFrame(page).locator('#session input[type=text]').fill(NAME);
+    await previewFrame(page).locator('#session input[type=submit]').click();
+    await expect.poll(note, { message: 'after the redirect', timeout: 10_000 }).toBe(NAME);
+    await expectShownWithToken(SESSION);
+
+    await previewFrame(page).evaluate(() => location.reload());
+    await page.waitForTimeout(800);
+    await expectShownWithToken(SESSION);
+    await expect.poll(note, { message: 'after a reload', timeout: 10_000 }).toBe(NAME);
+
+    const address = previewFrame(page).url().split('?')[0];
+    await previewFrame(page).click('#main-menu a[href*="/mini/pages/visible"]');
+    await expectShownWithToken('Visible');
+    await previewFrame(page).evaluate((url) => { location.assign(url); }, address);
+    await expectShownWithToken(SESSION);
+    await expect.poll(note, { message: 'after another page', timeout: 10_000 }).toBe(NAME);
   });
 });
 

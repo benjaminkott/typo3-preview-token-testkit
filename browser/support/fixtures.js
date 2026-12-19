@@ -46,7 +46,8 @@ export const contextOptions = { ignoreHTTPSErrors: true, viewport: { width: 1500
 
 /**
  * Logs in to the backend in a new browser context and switches to the workspace, as the workspace
- * selector of the backend does. The choice is stored with the user. Returns { context, page }.
+ * selector of the backend does. The choice is stored with the user. With null, the user stays where the backend puts
+ * them. Returns { context, page }.
  */
 export async function logIn(browser, user, workspace = 0) {
   const context = await browser.newContext(contextOptions);
@@ -59,6 +60,7 @@ export async function logIn(browser, user, workspace = 0) {
     await page.waitForURL(/typo3\/(main|module)/, { timeout: 15_000 });
   });
 
+  if (workspace === null) return { context, page };
   const switched = await page.evaluate(async (workspaceId) => {
     const response = await fetch(TYPO3.settings.ajaxUrls.workspace_switch, {
       method: 'POST',

@@ -7,23 +7,19 @@ import * as env from '../support/env.js';
 import {
   TOKEN_PARAMETER, askForToken, openPreviewModule, poll, previewFrame, previewPageLink, readFromFrames, requestToken, sleep, tokenRoute, withTimeLimit,
 } from '../support/preview.js';
+import { HIDDEN_PAGE, IN_WINDOW, hidden, noRedirect, showsHiddenPage, tokenFromPreviewPage, validToken, visit } from '../support/visitor.js';
 import { VIEW, readShownPage } from '../support/windows.js';
 
-const HIDDEN_PAGE = 9212;
 const NO_ACCESS_PAGE = 9257; // "Hidden without access for editor"
 const TOKEN_ROOT = 9200; // the site on its own host, previewed with a token
 const COOKIE_ROOT = 9300; // the same pages on the host of the backend, previewed with the cookie
 const GUARDS_PAGE = 56; // below each root: tries to write as the backend user
 const EVIL = 'https://evil.example';
 
-const hidden = `${env.site}/mini/pages/hidden`;
 const noAccess = `${env.site}/mini/interaction/hidden-without-access-for-editor`;
 const tokenRequest = { address: hidden, origin: env.site, pageId: HIDDEN_PAGE };
-const noRedirect = { maxRedirects: 0, failOnStatusCode: false };
 
-// Request headers of the browser, by what loads the address
-const IN_FRAME = { 'Sec-Fetch-Dest': 'iframe', 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Site': 'cross-site' };
-const IN_WINDOW = { 'Sec-Fetch-Dest': 'document', 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Site': 'none' };
+// Request headers of the browser for what is neither a frame nor a window
 const NOT_A_FRAME = {
   'fetch() of a foreign website': { 'Sec-Fetch-Dest': 'empty', 'Sec-Fetch-Mode': 'cors', 'Sec-Fetch-Site': 'cross-site' },
   'image of a foreign website': { 'Sec-Fetch-Dest': 'image', 'Sec-Fetch-Mode': 'no-cors', 'Sec-Fetch-Site': 'cross-site' },
@@ -31,44 +27,9 @@ const NOT_A_FRAME = {
   frameset: { 'Sec-Fetch-Dest': 'frame', 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Site': 'cross-site' },
 };
 
-/** Requests an address as a visitor of the site, by default as a frame. */
-async function visit(visitor, url, headers = IN_FRAME) {
-  const response = await visitor.request.get(url, { headers, ...noRedirect });
-  return {
-    status: response.status(),
-    text: await response.text(),
-    headers: response.headers(),
-    headerList: response.headersArray(),
-  };
-}
-
-const showsHiddenPage = (answer) => answer.status === 200 && answer.text.includes('Text of Hidden');
-
 /** Address with a token for `address` from the AJAX route, as the editor; null if the backend refuses. */
 async function tokenFor(editor, address = hidden) {
   return (await requestToken(editor.page, { ...tokenRequest, address })).address;
-}
-
-/**
- * Address with a new token, by default for the hidden page, or null: the editor opens the link of the "View" button
- * of the preview module, with `address` in it, and the address of the frame on that backend page has the token.
- * Nothing loads the frame, so the token is unused.
- */
-async function tokenFromPreviewPage(editor, address = hidden) {
-  const link = await previewPageLink(editor, HIDDEN_PAGE);
-  if (!link) return null;
-  const url = new URL(link);
-  url.searchParams.set('url', address);
-  const response = await editor.context.request.get(url.href, noRedirect);
-  const src = (await response.text()).match(/<iframe[^>]*\ssrc="([^"]*)"/)?.[1]?.replaceAll('&amp;', '&');
-  return src?.includes(`${TOKEN_PARAMETER}=`) ? new URL(src, env.backend).href : null;
-}
-
-/** Address with a new token for the hidden page from the preview page; fails the test if the backend issues none. */
-async function validToken(editor) {
-  const address = await tokenFromPreviewPage(editor);
-  expect(address, 'the backend issues a token for the hidden page').toContain(`${TOKEN_PARAMETER}=`);
-  return address;
 }
 
 /** Opens the preview module for the hidden page and waits until its frame shows the page. */
@@ -287,6 +248,21 @@ test.describe('Rights of the editor', about('The backend issues tokens only for 
       expect(reply.address).toBeNull();
     });
   }
+
+  // Such a user cannot open the preview module or the workspace preview, so the message of PreviewTokenIssuer for this
+  // case never shows there. The AJAX route is the only way left.
+  test('user without any workspace: neither the module nor a token', checks('no-workspace-editor has the right to the page, but to no workspace. The backend leads them from the preview module to another module, and the AJAX route answers 403 without an address.'), async ({ browser }) => {
+    const session = await logIn(browser, 'no-workspace-editor', null);
+    try {
+      await openPreviewModule(session.page, HIDDEN_PAGE);
+      await session.page.waitForTimeout(2000);
+      expect(new URL(session.page.url()).pathname, 'module that the backend shows').not.toContain('page-preview');
+      expect(previewFrame(session.page), 'preview frame').toBeUndefined();
+      expect(await requestToken(session.page, tokenRequest)).toEqual({ status: 403, address: null });
+    } finally {
+      await session.context.close();
+    }
+  });
 
   // A token is issued for a page the editor may see, with the address of another page.
   // If the backend issues none, the root page is requested, which shows nothing hidden.
@@ -539,6 +515,27 @@ test.describe('Link of the "View" button', about('The "View" button of the previ
     await tab.close();
     expect(debug?.preview['authenticated by']).toBe('token');
     expect(debug?.request.Referer).toBe('-');
+  });
+
+  test('site gets no referrer after a reload of the frame', checks('The page in the frame of the preview page reloads itself. The backend window then loads it with a new token, again without a Referer header.'), async ({ editor }) => {
+    expect(viewLink, 'link of the "View" button').toBeTruthy();
+    const tab = await editor.context.newPage();
+    try {
+      await tab.goto(viewLink.href);
+      const shown = (oldToken) => poll(() => readFromFrames(tab, () => ({
+        token: document.querySelector('#debug') && new URL(location.href).searchParams.get('__t3ct'),
+        referrer: JSON.parse(document.querySelector('#debug').textContent).request.Referer,
+      })).then((state) => (state?.token && state.token !== oldToken ? state : null)), 10);
+      const opened = await shown(null);
+      expect(opened, 'the page shows').toBeTruthy();
+      await tab.waitForTimeout(500);
+      await previewFrame(tab).evaluate(() => location.reload());
+      const reloaded = await shown(opened.token);
+      expect(reloaded, 'the page shows again with a new token').toBeTruthy();
+      expect(reloaded.referrer).toBe('-');
+    } finally {
+      await tab.close();
+    }
   });
 
   // What is changed in the link, and the message that the page shows then
@@ -808,30 +805,35 @@ const ATTEMPTS = [
 // What the security voters have to grant also with a token
 const NEEDED_RIGHTS = ['read a table', 'read a page', 'write in the language of the page'];
 
-test.describe('Read-only', about('The guards page (page 56) tries 21 ways to write as the backend user of the preview; six of them ask the security voters for the right to write. With a token, each attempt has to be blocked. With the cookie on the host of the backend (control), each one has to write. The note of each test is what the page reported. All changes are undone.', 'preview-module'), () => {
+test.describe('Read-only', about('The guards page (page 56) tries 21 ways to write as the backend user of the preview; six of them ask the security voters for the right to write. With a token, each attempt has to be blocked. With the cookie on the host of the backend (control), each one has to write. The note of each test is what the page reported. All changes are undone. editor and admin are in the live workspace, workspace-editor is in the workspace.', 'preview-module'), () => {
   // The page tries to write as the backend user and lists each attempt with WRITTEN or why not
   async function readGuardsPage(page, root) {
     await openPreviewModule(page, root + GUARDS_PAGE);
-    const found = await poll(() => readFromFrames(page, () => {
+    // In a workspace, previewFrame() leaves out the frame with the live page
+    const found = await poll(() => previewFrame(page)?.evaluate(() => {
       const guards = document.querySelector('#guards');
       if (!guards) return null;
       return {
         results: JSON.parse(guards.textContent),
         neededRights: JSON.parse(document.querySelector('#needed-rights').textContent),
         authenticatedBy: JSON.parse(document.querySelector('#debug').textContent).preview['authenticated by'],
+        workspace: document.querySelector('#ws').innerText,
         adminPanel: !!document.querySelector('[id*="TSFE_ADMIN"],typo3-adminpanel'),
       };
-    }));
+    }).catch(() => null));
     expect(found, 'the guards page in the preview module').toBeTruthy();
     return found;
   }
 
-  let admin;
+  // workspace-editor belongs to the tests in the workspace, which run at the same time. The workspace is stored with
+  // the user, and both use the same one.
+  const sessions = {};
   test.beforeAll(async ({ browser }) => {
-    admin = await logIn(browser, 'admin');
+    sessions.admin = await logIn(browser, 'admin');
+    sessions['workspace-editor'] = await logIn(browser, 'workspace-editor', MINI_WORKSPACE);
   });
   test.afterAll(async () => {
-    await admin?.context.close();
+    for (const session of Object.values(sessions)) await session.context.close();
   });
 
   const cases = [
@@ -839,16 +841,17 @@ test.describe('Read-only', about('The guards page (page 56) tries 21 ways to wri
     // Shows that the attempts can write at all: with the cookie, the user is a normal backend user
     { name: 'with the cookie (control)', root: COOKIE_ROOT, authenticatedBy: 'cookie', writes: true },
   ];
-  for (const user of ['editor', 'admin']) {
+  for (const user of ['editor', 'admin', 'workspace-editor']) {
     for (const { name, root, authenticatedBy, writes } of cases) {
       test.describe(`${user} ${name}`, () => {
         let guards;
         test.beforeAll(async ({ editor }) => {
-          guards = await readGuardsPage(user === 'editor' ? editor.page : admin.page, root);
+          guards = await readGuardsPage((sessions[user] ?? editor).page, root);
         });
 
         test('the page tries each attempt', checks(`The guards page is shown by ${authenticatedBy} and lists exactly the ${ATTEMPTS.length} attempts.`), () => {
           expect(guards.authenticatedBy).toBe(authenticatedBy);
+          expect(guards.workspace).toBe(user === 'workspace-editor' ? String(MINI_WORKSPACE) : '0');
           expect(Object.keys(guards.results).sort()).toEqual([...ATTEMPTS].sort());
         });
 
@@ -927,6 +930,20 @@ test.describe('End of the session', about('A token ends after 60 seconds and at 
     await frame().click('#link');
     const linked = await shown('Hidden', reloaded.token);
     expect(linked, 'a link shows the hidden page with a new token').toBeTruthy();
+  });
+
+  test('the limit of 20 tokens in a minute ends', checks('The page in the frame asks for 20 tokens and gets no 21st. A minute after the first one it gets a token again.', 'preview-module'), async ({ editor }) => {
+    test.setTimeout(120_000);
+    const frame = await openHiddenPage(editor.page);
+    const started = Date.now();
+    for (let number = 1; number <= 20; number++) {
+      expect(await askForToken(frame, hidden), `request ${number}`).toMatch(/^TOKEN/);
+    }
+    expect(await askForToken(frame, hidden), 'request 21').toBe('no token');
+    await sleep(50_000 - (Date.now() - started));
+    expect(await askForToken(frame, hidden), 'after 50 seconds').toBe('no token');
+    await sleep(62_000 - (Date.now() - started));
+    expect(await askForToken(frame, hidden), 'after 62 seconds').toMatch(/^TOKEN/);
   });
 
   test('after the logout', checks('The editor logs out. An unused token from before gets 403, and neither the preview page nor the token route issues a new one.'), async ({ browser, visitor }) => {

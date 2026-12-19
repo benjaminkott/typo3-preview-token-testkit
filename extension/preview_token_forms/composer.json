@@ -4,7 +4,7 @@
 	"description": "Local test plugin with Fluid forms for the preview token chain",
 	"license": "GPL-2.0-or-later",
 	"version": "1.0.0",
-	"require": {"typo3/cms-core": "*"},
+	"require": {"typo3/cms-core": "*", "typo3/cms-frontend": "*"},
 	"autoload": {"psr-4": {"Bk2k\\PreviewTokenForms\\": "Classes/"}},
 	"extra": {"typo3/cms": {"extension-key": "preview_token_forms", "version": "1.0.0", "Package": {"providesPackages": {}}}}
 }

@@ -1,17 +1,5 @@
 <html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
-<f:format.raw><style>
-body{font:16px/1.5 system-ui,sans-serif;margin:0;color:#222}
-.status{background:#222;color:#fff;padding:.4rem 1rem;font-size:.85rem}
-.grid{display:grid;grid-template-columns:17rem 1fr;gap:2rem;padding:1rem}
-nav ul{list-style:none;margin:0;padding-left:.9rem}nav>ul{padding-left:0}
-a{color:#0a5dc2}[aria-current]{font-weight:700;color:#222}
-.breadcrumb ul,.languages ul{display:flex;gap:1rem;padding:0;list-style:none}
-main .frame{border:1px solid #ccc;border-radius:.4rem;padding:0 1rem;margin:0 0 .8rem}
-main h2{font-size:1.05rem}.result{background:#e6f4ea;padding:.5rem}.error{background:#fde8e8;padding:.5rem}
-#debug-panel{margin:1rem;border:1px solid #999;border-radius:.4rem;padding:.5rem 1rem;font-size:.82rem}
-.debug-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(20rem,1fr));gap:1rem}
-#debug-panel caption{text-align:left;font-weight:700;padding:.3rem 0}#debug-panel th{text-align:left;font-weight:400;color:#555;padding-right:.8rem;vertical-align:top;white-space:nowrap}#debug-panel td{overflow-wrap:anywhere}#debug-panel table{width:100%}
-</style></f:format.raw>
+<f:asset.css identifier="mini-site" href="EXT:preview_token_forms/Resources/Public/Css/mini-site.css" />
 <div class="status">workspace=<b id="ws">{workspace}</b> · backend user=<b id="user">{user}</b></div>
 <div class="grid">
 <nav id="main-menu" aria-label="Main"><f:render partial="Menu" arguments="{items: mainMenu}" /></nav>

@@ -10,7 +10,8 @@ const kit = join(dirname(fileURLToPath(import.meta.url)), '../..');
 export function runLabel() {
   if (process.env.RUN_LABEL) return process.env.RUN_LABEL;
   const variant = process.env.VARIANT || 'default';
-  return coreLabel() + (variant === 'default' ? '' : ` ${variant}`);
+  const browser = process.env.ENGINE || 'chromium';
+  return coreLabel() + (variant === 'default' ? '' : ` ${variant}`) + (browser === 'chromium' ? '' : ` ${browser}`);
 }
 
 function coreLabel() {

@@ -9,8 +9,13 @@ const label = runLabel();
 // Files for the project guards and for the two others. With the cookie on both hosts there is no token, so the tests
 // of the token do not fit; another cookie name only gets a short run.
 const variant = process.env.VARIANT || 'default';
-const ALL = [/(guards|foreign|settings)\.spec\.js/, /(backend-buttons|uniform|interaction|compare)\.spec\.js/];
-const [guardTests, browserTests] = {
+const ALL = [
+  /(guards|foreign|settings|instance|other-site)\.spec\.js/,
+  /(backend-buttons|uniform|interaction|compare|simulation|csp)\.spec\.js/,
+  // Only in the workspace
+  /workspace-actions\.spec\.js/,
+];
+const [guardTests, browserTests, workspaceTests = []] = {
   'cookie-domain': [/settings\.spec\.js/, /cookie-domain\.spec\.js/],
   'cookie-domain-sys': [/settings\.spec\.js/, /cookie-domain\.spec\.js/],
   'cookie-name': [/(foreign|settings)\.spec\.js/, /(backend-buttons|uniform)\.spec\.js/],
@@ -35,7 +40,7 @@ export default defineConfig({
   ],
   outputDir: reportDir ? `${reportDir}/artifacts` : 'test-results',
   use: {
-    ...devices['Desktop Chrome'],
+    ...devices[{ firefox: 'Desktop Firefox', webkit: 'Desktop Safari' }[process.env.ENGINE] ?? 'Desktop Chrome'],
     viewport: { width: 1500, height: 1300 },
     ignoreHTTPSErrors: true,
     trace: 'retain-on-failure',
@@ -48,6 +53,6 @@ export default defineConfig({
     // editor, and admin for "Read-only", in the live workspace
     { name: `${label} · guards`, testMatch: guardTests },
     { name: `${label} · admin-live`, testMatch: browserTests, use: { miniUser: 'admin', miniWorkspace: 0 } },
-    { name: `${label} · editor-workspace`, testMatch: browserTests, use: { miniUser: 'workspace-editor', miniWorkspace: 9200 } },
+    { name: `${label} · editor-workspace`, testMatch: [browserTests, workspaceTests].flat(), use: { miniUser: 'workspace-editor', miniWorkspace: 9200 } },
   ],
 });

@@ -10,6 +10,7 @@ export const MUTATIONS = [
   { name: "backend: page reports an address of another origin", file: FRAME, from: "address.origin !== origin", to: "address.origin === 'never'" },
   { name: "backend: token for another origin goes to the page", file: FRAME, from: "address !== null && new URL(address).origin !== origin", to: "address === 'never'" },
   { name: "backend: denied page loads again and again", file: FRAME, from: "this.recoveries.has(address.href)", to: "this.recoveries.has('never')" },
+  { name: "backend: used token stays in the history of the frame", file: FRAME, from: "this.frame.contentWindow?.location.replace(address);", to: "this.frame.src = address;" },
   { name: "backend: answer readable for any page", file: FRAME, from: "address, opened: false }, origin)", to: "address, opened: false }, '*')" },
   { name: "backend: no limit on token requests", file: FRAME, from: "this.tokenRequests.length >= tokenRequestLimit", to: "this.tokenRequests.length >= tokenRequestLimit * 1000" },
   { name: "backend: address with token handed on", file: FRAME, from: "return withoutToken(address);", to: "return address;" },
