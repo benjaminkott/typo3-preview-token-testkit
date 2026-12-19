@@ -194,15 +194,22 @@ cross-site frame.
 
 ## Last result
 
-State of `core.lock` (97235 PS 32, 98766 PS 11, 98325 PS 14, 98719 PS 13
-on `main` of 18 December 2026):
+State of `core.lock` (97235 PS 33, 98766 PS 12, 98325 PS 15, 98719 PS 14
+on `main` of 19 December 2026):
 
 | Checkout | Result |
 |---|---|
-| the whole chain | 421 of 421 passed |
+| the whole chain | 454 of 454 passed |
+| the whole chain, `VARIANT=cross-site` | 452 passed, 2 failed: the login of felogin, see [Variants](#variants) |
+| mutations | 119 of 119 in PHP and 17 of 17 in TypeScript caught |
+
+Not run again for these patch sets. The state before (PS 32, 11, 14 and
+13), with the 421 tests of that time:
+
+| Checkout | Result |
+|---|---|
 | 97235 alone | 338 passed, 83 failed; they need the later changes: the next page in the frame (98325) and the preview on redirects (98766) |
 | base without the chain | 122 passed, 249 failed, 50 did not run |
-| mutations | 106 of 106 in PHP and 17 of 17 in TypeScript caught |
 
 The browser tests do not cover:
 
